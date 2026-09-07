@@ -6,15 +6,17 @@ usuario, exercicio, rotina, modelo_de_treino, treino, execucao e series_execucao
 
 ## 2. Você utilizou migrations? Se sim, quantas migrations? Descreva em uma frase o que cada uma faz.
 
-Sim, utilizei 10 migrations. De 001 a 007 criei as tabelas referentes às 7 primeiras tabelas mencionadas na questão 1. A 008 cria a tabela grupos_musculares e altera campos na tabela exercicios para utilizar a nova tabela, e a 009 cria a tabela musculos_secundarios para associar os musculos_secundarios aos exercicios, a 010 corrige o tipo da coluna grupo_muscular_id em exercicios.
+Sim, utilizei 9 migrations. De 001 a 007 criei as tabelas referentes às 7 primeiras tabelas mencionadas na questão 1. A 008 cria a tabela grupos_musculares e altera campos na tabela exercicios para utilizar a nova tabela e a 009 cria a tabela musculos_secundarios para associar os musculos_secundarios aos exercicios.
 
 ## 3. Qual o caminho do arquivo que gera a seed do seu banco?
 
-backend/seed.sql
+[backend/seed.sql](backend/seed.sql)
 
 ## 4. Quais os endpoints que você irá implementar inicialmente? Cada endpoint deve ser um método e um path. Explique em um parágrafo por que você resolveu priorizar a implementação desses endpoints.
 
 ```
+POST /api/usuario
+GET /api/usuario
 GET /api/exercicios
 POST /api/rotina
 POST /api/modelo
