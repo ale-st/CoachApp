@@ -5,6 +5,11 @@ import swaggerUi from "swagger-ui-express";
 import authRoutes from "./auth/auth.routes";
 import gruposMuscularesRoutes from "./gruposMusculares/gruposMusculares.routes";
 import exerciciosRoutes from "./exercicios/exercicios.route";
+import usuariosRoutes from "./usuarios/usuarios.routes";
+import rotinasRoutes from "./rotinas/rotinas.routes";
+import modelosDeTreinoRoutes from "./modelosDeTreino/modelosDeTreino.routes";
+import treinosRoutes from "./treinos/treinos.routes";
+import execucoesRoutes from "./execucoes/execucoes.routes";
 import { errorHandler, AppError } from "./errors/errorHandler";
 import { loadConfig } from "./config";
 import { swaggerDocument } from "./swagger";
@@ -23,6 +28,11 @@ app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 app.use(authRoutes);
 app.use(gruposMuscularesRoutes);
 app.use(exerciciosRoutes);
+app.use(usuariosRoutes);
+app.use(rotinasRoutes);
+app.use(modelosDeTreinoRoutes);
+app.use(treinosRoutes);
+app.use(execucoesRoutes);
 
 app.use((req: Request, res: Response, next: NextFunction) => {
   const err: AppError = new Error("A rota solicitada não existe.");

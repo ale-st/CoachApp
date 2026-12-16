@@ -1,10 +1,19 @@
+const idParam = {
+  name: "id",
+  in: "path",
+  required: true,
+  schema: { type: "string", format: "uuid" },
+};
+
+const authSecurity = [{ bearerAuth: [] }];
+
 export const swaggerDocument = {
   openapi: "3.0.3",
   info: {
     title: "CoachApp API",
     version: "1.0.0",
     description:
-      "API REST do CoachApp para gerenciamento de exercícios, rotinas, modelos de treino e registro de sessões de treinamento.",
+      "API REST completa do CoachApp em Arquitetura em Camadas: autenticação JWT, 6 CRUDs de entidades, upload/leitura de imagem e cálculos de volume/1RM/estatísticas.",
   },
   servers: [
     {
@@ -73,6 +82,78 @@ export const swaggerDocument = {
           },
         },
       },
+      ModeloDeTreino: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          rotina_id: { type: "string", format: "uuid" },
+          rotina_nome: { type: "string" },
+          exercicio_id: { type: "string", format: "uuid" },
+          exercicio_nome: { type: "string" },
+          grupo_muscular_principal: { type: "string", nullable: true },
+          series_objetivo: { type: "integer" },
+          repeticoes_objetivo: { type: "integer" },
+          carga_objetivo: { type: "integer", nullable: true },
+          ordem: { type: "integer" },
+        },
+      },
+      Rotina: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          nome: { type: "string" },
+          usuario_id: { type: "string", format: "uuid" },
+          criado_em: { type: "string", format: "date-time" },
+          total_exercicios: { type: "integer" },
+          itens: {
+            type: "array",
+            items: { $ref: "#/components/schemas/ModeloDeTreino" },
+          },
+        },
+      },
+      SerieExecucao: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          execucao_id: { type: "string", format: "uuid" },
+          numero_serie: { type: "integer" },
+          peso_utilizado: { type: "integer", nullable: true },
+          repeticoes_realizadas: { type: "integer", nullable: true },
+        },
+      },
+      Execucao: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          treino_id: { type: "string", format: "uuid" },
+          exercicio_id: { type: "string", format: "uuid" },
+          exercicio_nome: { type: "string" },
+          grupo_muscular_principal: { type: "string", nullable: true },
+          ordem: { type: "integer", nullable: true },
+          anotacoes: { type: "string", nullable: true },
+          series: {
+            type: "array",
+            items: { $ref: "#/components/schemas/SerieExecucao" },
+          },
+        },
+      },
+      Treino: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          usuario_id: { type: "string", format: "uuid" },
+          rotina_id: { type: "string", format: "uuid", nullable: true },
+          rotina_nome: { type: "string", nullable: true },
+          iniciado_em: { type: "string", format: "date-time", nullable: true },
+          concluido_em: { type: "string", format: "date-time", nullable: true },
+          concluido: { type: "boolean" },
+          anotacoes: { type: "string", nullable: true },
+          execucoes: {
+            type: "array",
+            items: { $ref: "#/components/schemas/Execucao" },
+          },
+        },
+      },
     },
   },
   paths: {
@@ -98,7 +179,7 @@ export const swaggerDocument = {
         },
         responses: {
           "201": {
-            description: "Usuário criado com sucesso",
+            description: "Usuário criado",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/AuthResponse" },
@@ -112,7 +193,7 @@ export const swaggerDocument = {
     "/api/auth/login": {
       post: {
         tags: ["Auth"],
-        summary: "Autenticar usuário e obter JWT",
+        summary: "Autenticar usuário e gerar token JWT",
         requestBody: {
           required: true,
           content: {
@@ -144,18 +225,17 @@ export const swaggerDocument = {
     "/api/auth/me": {
       get: {
         tags: ["Auth"],
-        summary: "Obter usuário autenticado",
-        security: [{ bearerAuth: [] }],
+        summary: "Obter perfil do usuário autenticado",
+        security: authSecurity,
         responses: {
           "200": {
-            description: "Dados do usuário",
+            description: "Usuário autenticado",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/Usuario" },
               },
             },
           },
-          "401": { description: "Não autorizado" },
         },
       },
     },
@@ -181,7 +261,7 @@ export const swaggerDocument = {
     "/api/exercicios": {
       get: {
         tags: ["Exercícios"],
-        summary: "Listar exercícios com filtros opcionais",
+        summary: "Listar exercícios",
         parameters: [
           { name: "search", in: "query", schema: { type: "string" } },
           { name: "grupo_muscular_id", in: "query", schema: { type: "integer" } },
@@ -202,8 +282,8 @@ export const swaggerDocument = {
       },
       post: {
         tags: ["Exercícios"],
-        summary: "Criar novo exercício (JSON ou multipart/form-data com imagem)",
-        security: [{ bearerAuth: [] }],
+        summary: "Criar exercício (JSON ou multipart/form-data com imagem)",
+        security: authSecurity,
         requestBody: {
           required: true,
           content: {
@@ -241,44 +321,21 @@ export const swaggerDocument = {
             },
           },
         },
-        responses: {
-          "201": {
-            description: "Exercício criado",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/Exercicio" },
-              },
-            },
-          },
-        },
+        responses: { "201": { description: "Exercício criado" } },
       },
     },
     "/api/exercicios/{id}": {
       get: {
         tags: ["Exercícios"],
         summary: "Buscar exercício por ID",
-        parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
-        ],
-        responses: {
-          "200": {
-            description: "Exercício encontrado",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/Exercicio" },
-              },
-            },
-          },
-          "404": { description: "Não encontrado" },
-        },
+        parameters: [idParam],
+        responses: { "200": { description: "Exercício encontrado" } },
       },
       put: {
         tags: ["Exercícios"],
         summary: "Atualizar exercício",
-        security: [{ bearerAuth: [] }],
-        parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
-        ],
+        security: authSecurity,
+        parameters: [idParam],
         requestBody: {
           content: {
             "application/json": {
@@ -313,37 +370,22 @@ export const swaggerDocument = {
             },
           },
         },
-        responses: {
-          "200": {
-            description: "Exercício atualizado",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/Exercicio" },
-              },
-            },
-          },
-        },
+        responses: { "200": { description: "Exercício atualizado" } },
       },
       delete: {
         tags: ["Exercícios"],
         summary: "Excluir exercício",
-        security: [{ bearerAuth: [] }],
-        parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
-        ],
-        responses: {
-          "204": { description: "Exercício excluído" },
-        },
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "204": { description: "Exercício excluído" } },
       },
     },
     "/api/exercicios/{id}/imagem": {
       post: {
         tags: ["Exercícios"],
-        summary: "Enviar imagem do exercício",
-        security: [{ bearerAuth: [] }],
-        parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
-        ],
+        summary: "Upload de imagem do exercício",
+        security: authSecurity,
+        parameters: [idParam],
         requestBody: {
           required: true,
           content: {
@@ -358,31 +400,469 @@ export const swaggerDocument = {
             },
           },
         },
-        responses: {
-          "200": { description: "Imagem salva" },
-        },
+        responses: { "200": { description: "Imagem salva" } },
       },
       get: {
         tags: ["Exercícios"],
         summary: "Obter imagem do exercício",
-        parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
-        ],
-        responses: {
-          "200": { description: "Arquivo binário da imagem" },
-          "404": { description: "Imagem não encontrada" },
-        },
+        parameters: [idParam],
+        responses: { "200": { description: "Imagem binária" } },
       },
       delete: {
         tags: ["Exercícios"],
         summary: "Remover imagem do exercício",
-        security: [{ bearerAuth: [] }],
-        parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
-        ],
-        responses: {
-          "204": { description: "Imagem removida" },
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "204": { description: "Imagem removida" } },
+      },
+    },
+    "/api/usuarios": {
+      get: {
+        tags: ["Usuários"],
+        summary: "Listar usuários",
+        security: authSecurity,
+        responses: { "200": { description: "Lista de usuários" } },
+      },
+      post: {
+        tags: ["Usuários"],
+        summary: "Criar usuário",
+        security: authSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["nome", "email", "senha"],
+                properties: {
+                  nome: { type: "string" },
+                  email: { type: "string", format: "email" },
+                  senha: { type: "string" },
+                },
+              },
+            },
+          },
         },
+        responses: { "201": { description: "Usuário criado" } },
+      },
+    },
+    "/api/usuarios/{id}": {
+      get: {
+        tags: ["Usuários"],
+        summary: "Buscar usuário por ID",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "200": { description: "Usuário encontrado" } },
+      },
+      put: {
+        tags: ["Usuários"],
+        summary: "Atualizar usuário",
+        security: authSecurity,
+        parameters: [idParam],
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  nome: { type: "string" },
+                  email: { type: "string", format: "email" },
+                  senha: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+        responses: { "200": { description: "Usuário atualizado" } },
+      },
+      delete: {
+        tags: ["Usuários"],
+        summary: "Excluir usuário",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "204": { description: "Usuário excluído" } },
+      },
+    },
+    "/api/rotinas": {
+      get: {
+        tags: ["Rotinas"],
+        summary: "Listar rotinas do usuário autenticado",
+        security: authSecurity,
+        responses: { "200": { description: "Lista de rotinas" } },
+      },
+      post: {
+        tags: ["Rotinas"],
+        summary: "Criar rotina",
+        security: authSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["nome"],
+                properties: { nome: { type: "string" } },
+              },
+            },
+          },
+        },
+        responses: { "201": { description: "Rotina criada" } },
+      },
+    },
+    "/api/rotinas/{id}": {
+      get: {
+        tags: ["Rotinas"],
+        summary: "Buscar rotina por ID",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "200": { description: "Rotina encontrada" } },
+      },
+      put: {
+        tags: ["Rotinas"],
+        summary: "Atualizar rotina",
+        security: authSecurity,
+        parameters: [idParam],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["nome"],
+                properties: { nome: { type: "string" } },
+              },
+            },
+          },
+        },
+        responses: { "200": { description: "Rotina atualizada" } },
+      },
+      delete: {
+        tags: ["Rotinas"],
+        summary: "Excluir rotina",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "204": { description: "Rotina excluída" } },
+      },
+    },
+    "/api/modelos": {
+      get: {
+        tags: ["Modelos de Treino"],
+        summary: "Listar itens de modelo de treino",
+        security: authSecurity,
+        parameters: [
+          {
+            name: "rotina_id",
+            in: "query",
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: { "200": { description: "Lista de modelos" } },
+      },
+      post: {
+        tags: ["Modelos de Treino"],
+        summary: "Adicionar exercício a uma rotina",
+        security: authSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: [
+                  "rotina_id",
+                  "exercicio_id",
+                  "series_objetivo",
+                  "repeticoes_objetivo",
+                ],
+                properties: {
+                  rotina_id: { type: "string", format: "uuid" },
+                  exercicio_id: { type: "string", format: "uuid" },
+                  series_objetivo: { type: "integer" },
+                  repeticoes_objetivo: { type: "integer" },
+                  carga_objetivo: { type: "integer", nullable: true },
+                  ordem: { type: "integer" },
+                },
+              },
+            },
+          },
+        },
+        responses: { "201": { description: "Modelo criado" } },
+      },
+    },
+    "/api/modelos/{id}": {
+      get: {
+        tags: ["Modelos de Treino"],
+        summary: "Buscar item de modelo por ID",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "200": { description: "Modelo encontrado" } },
+      },
+      put: {
+        tags: ["Modelos de Treino"],
+        summary: "Atualizar item de modelo",
+        security: authSecurity,
+        parameters: [idParam],
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  exercicio_id: { type: "string", format: "uuid" },
+                  series_objetivo: { type: "integer" },
+                  repeticoes_objetivo: { type: "integer" },
+                  carga_objetivo: { type: "integer", nullable: true },
+                  ordem: { type: "integer" },
+                },
+              },
+            },
+          },
+        },
+        responses: { "200": { description: "Modelo atualizado" } },
+      },
+      delete: {
+        tags: ["Modelos de Treino"],
+        summary: "Excluir item de modelo",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "204": { description: "Modelo excluído" } },
+      },
+    },
+    "/api/treinos": {
+      get: {
+        tags: ["Treinos"],
+        summary: "Listar histórico de treinos do usuário",
+        security: authSecurity,
+        responses: { "200": { description: "Histórico de treinos" } },
+      },
+      post: {
+        tags: ["Treinos"],
+        summary: "Iniciar ou registrar treino (preenche da rotina se informada)",
+        security: authSecurity,
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  rotina_id: { type: "string", format: "uuid", nullable: true },
+                  anotacoes: { type: "string", nullable: true },
+                  iniciado_em: { type: "string", format: "date-time" },
+                  concluido_em: { type: "string", format: "date-time" },
+                  concluido: { type: "boolean" },
+                  preencher_da_rotina: { type: "boolean" },
+                },
+              },
+            },
+          },
+        },
+        responses: { "201": { description: "Treino criado" } },
+      },
+    },
+    "/api/treinos/estatisticas": {
+      get: {
+        tags: ["Treinos"],
+        summary:
+          "Processamento/cálculo no backend: estatísticas históricas, volume, recordes (1RM Epley) e distribuição muscular",
+        security: authSecurity,
+        responses: { "200": { description: "Estatísticas calculadas" } },
+      },
+    },
+    "/api/treinos/{id}": {
+      get: {
+        tags: ["Treinos"],
+        summary: "Obter treino detalhado com execuções e séries",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "200": { description: "Treino encontrado" } },
+      },
+      put: {
+        tags: ["Treinos"],
+        summary: "Atualizar ou finalizar treino",
+        security: authSecurity,
+        parameters: [idParam],
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  iniciado_em: { type: "string", format: "date-time" },
+                  concluido_em: { type: "string", format: "date-time" },
+                  concluido: { type: "boolean" },
+                  anotacoes: { type: "string", nullable: true },
+                },
+              },
+            },
+          },
+        },
+        responses: { "200": { description: "Treino atualizado" } },
+      },
+      delete: {
+        tags: ["Treinos"],
+        summary: "Excluir treino",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "204": { description: "Treino excluído" } },
+      },
+    },
+    "/api/treinos/{id}/resumo": {
+      get: {
+        tags: ["Treinos"],
+        summary:
+          "Processamento/cálculo no backend: resumo do treino com volume total, duração, 1RM estimado e divisão muscular",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "200": { description: "Resumo calculado do treino" } },
+      },
+    },
+    "/api/execucoes": {
+      get: {
+        tags: ["Execuções e Séries"],
+        summary: "Listar execuções de exercícios",
+        security: authSecurity,
+        parameters: [
+          {
+            name: "treino_id",
+            in: "query",
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: { "200": { description: "Lista de execuções" } },
+      },
+      post: {
+        tags: ["Execuções e Séries"],
+        summary: "Adicionar exercício executado ao treino (opcionalmente com séries)",
+        security: authSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["treino_id", "exercicio_id"],
+                properties: {
+                  treino_id: { type: "string", format: "uuid" },
+                  exercicio_id: { type: "string", format: "uuid" },
+                  ordem: { type: "integer" },
+                  anotacoes: { type: "string" },
+                  series: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        numero_serie: { type: "integer" },
+                        peso_utilizado: { type: "integer" },
+                        repeticoes_realizadas: { type: "integer" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: { "201": { description: "Execução criada" } },
+      },
+    },
+    "/api/execucoes/{id}": {
+      get: {
+        tags: ["Execuções e Séries"],
+        summary: "Buscar execução por ID",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "200": { description: "Execução encontrada" } },
+      },
+      put: {
+        tags: ["Execuções e Séries"],
+        summary: "Atualizar execução (e opcionalmente substituir séries)",
+        security: authSecurity,
+        parameters: [idParam],
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  ordem: { type: "integer" },
+                  anotacoes: { type: "string", nullable: true },
+                  series: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        numero_serie: { type: "integer" },
+                        peso_utilizado: { type: "integer" },
+                        repeticoes_realizadas: { type: "integer" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: { "200": { description: "Execução atualizada" } },
+      },
+      delete: {
+        tags: ["Execuções e Séries"],
+        summary: "Excluir execução",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "204": { description: "Execução excluída" } },
+      },
+    },
+    "/api/execucoes/{id}/series": {
+      post: {
+        tags: ["Execuções e Séries"],
+        summary: "Adicionar série à execução",
+        security: authSecurity,
+        parameters: [idParam],
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  numero_serie: { type: "integer" },
+                  peso_utilizado: { type: "integer" },
+                  repeticoes_realizadas: { type: "integer" },
+                },
+              },
+            },
+          },
+        },
+        responses: { "201": { description: "Série adicionada" } },
+      },
+    },
+    "/api/series/{id}": {
+      put: {
+        tags: ["Execuções e Séries"],
+        summary: "Atualizar série",
+        security: authSecurity,
+        parameters: [idParam],
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  numero_serie: { type: "integer" },
+                  peso_utilizado: { type: "integer" },
+                  repeticoes_realizadas: { type: "integer" },
+                },
+              },
+            },
+          },
+        },
+        responses: { "200": { description: "Série atualizada" } },
+      },
+      delete: {
+        tags: ["Execuções e Séries"],
+        summary: "Remover série",
+        security: authSecurity,
+        parameters: [idParam],
+        responses: { "204": { description: "Série removida" } },
       },
     },
   },

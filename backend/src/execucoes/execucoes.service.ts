@@ -1,0 +1,221 @@
+import * as execucoesRepository from "./execucoes.repository";
+import { createAppError } from "../errors/errorHandler";
+
+function parseNonNegativeInt(value: unknown, field: string): number | null {
+  if (value === undefined || value === null || value === "") return null;
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < 0) {
+    throw createAppError(
+      `${field} deve ser um inteiro não negativo.`,
+      400,
+      "VALIDATION_ERROR"
+    );
+  }
+  return num;
+}
+
+function parsePositiveInt(value: unknown, field: string): number {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num <= 0) {
+    throw createAppError(
+      `${field} deve ser um inteiro positivo.`,
+      400,
+      "VALIDATION_ERROR"
+    );
+  }
+  return num;
+}
+
+function parseSeriesArray(
+  raw: unknown
+): execucoesRepository.SerieInput[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) {
+    throw createAppError("series deve ser um array.", 400, "VALIDATION_ERROR");
+  }
+  return raw.map((item, idx) => {
+    const obj = (item ?? {}) as Record<string, unknown>;
+    const numero_serie =
+      obj.numero_serie !== undefined
+        ? parsePositiveInt(obj.numero_serie, "numero_serie")
+        : idx + 1;
+    const peso_utilizado = parseNonNegativeInt(
+      obj.peso_utilizado,
+      "peso_utilizado"
+    );
+    const repeticoes_realizadas = parseNonNegativeInt(
+      obj.repeticoes_realizadas,
+      "repeticoes_realizadas"
+    );
+    return { numero_serie, peso_utilizado, repeticoes_realizadas };
+  });
+}
+
+export async function listAll(usuarioId: string, treinoId?: string) {
+  return execucoesRepository.findAllByUser(usuarioId, treinoId);
+}
+
+export async function getById(id: string, usuarioId: string) {
+  const execucao = await execucoesRepository.findByIdAndUser(id, usuarioId);
+  if (!execucao) {
+    throw createAppError("Execução não encontrada.", 404, "EXECUCAO_NOT_FOUND");
+  }
+  return execucao;
+}
+
+export async function create(usuarioId: string, body: Record<string, unknown>) {
+  const treino_id =
+    typeof body.treino_id === "string" ? body.treino_id.trim() : "";
+  const exercicio_id =
+    typeof body.exercicio_id === "string" ? body.exercicio_id.trim() : "";
+
+  if (!treino_id || !exercicio_id) {
+    throw createAppError(
+      "treino_id e exercicio_id são obrigatórios.",
+      400,
+      "VALIDATION_ERROR"
+    );
+  }
+
+  const ownsTreino = await execucoesRepository.treinoBelongsToUser(
+    treino_id,
+    usuarioId
+  );
+  if (!ownsTreino) {
+    throw createAppError("Treino não encontrado.", 404, "TREINO_NOT_FOUND");
+  }
+
+  const hasEx = await execucoesRepository.exercicioExists(exercicio_id);
+  if (!hasEx) {
+    throw createAppError("Exercício não encontrado.", 404, "EXERCICIO_NOT_FOUND");
+  }
+
+  const ordem =
+    body.ordem !== undefined && body.ordem !== null && body.ordem !== ""
+      ? parsePositiveInt(body.ordem, "ordem")
+      : await execucoesRepository.getNextOrder(treino_id);
+
+  const anotacoes =
+    body.anotacoes !== undefined && body.anotacoes !== null && body.anotacoes !== ""
+      ? String(body.anotacoes)
+      : null;
+
+  const series = parseSeriesArray(body.series) ?? [];
+
+  return execucoesRepository.create(usuarioId, {
+    treino_id,
+    exercicio_id,
+    ordem,
+    anotacoes,
+    series,
+  });
+}
+
+export async function update(
+  id: string,
+  usuarioId: string,
+  body: Record<string, unknown>
+) {
+  const data: Parameters<typeof execucoesRepository.update>[2] = {};
+
+  if (body.ordem !== undefined) {
+    data.ordem =
+      body.ordem === null || body.ordem === ""
+        ? null
+        : parsePositiveInt(body.ordem, "ordem");
+  }
+
+  if (body.anotacoes !== undefined) {
+    data.anotacoes =
+      body.anotacoes === null || body.anotacoes === ""
+        ? null
+        : String(body.anotacoes);
+  }
+
+  if (body.series !== undefined) {
+    data.series = parseSeriesArray(body.series);
+  }
+
+  const updated = await execucoesRepository.update(id, usuarioId, data);
+  if (!updated) {
+    throw createAppError("Execução não encontrada.", 404, "EXECUCAO_NOT_FOUND");
+  }
+  return updated;
+}
+
+export async function remove(id: string, usuarioId: string) {
+  const deleted = await execucoesRepository.remove(id, usuarioId);
+  if (!deleted) {
+    throw createAppError("Execução não encontrada.", 404, "EXECUCAO_NOT_FOUND");
+  }
+}
+
+export async function addSerie(
+  execucaoId: string,
+  usuarioId: string,
+  body: Record<string, unknown>
+) {
+  const execucao = await execucoesRepository.findByIdAndUser(execucaoId, usuarioId);
+  if (!execucao) {
+    throw createAppError("Execução não encontrada.", 404, "EXECUCAO_NOT_FOUND");
+  }
+
+  const numero_serie =
+    body.numero_serie !== undefined &&
+    body.numero_serie !== null &&
+    body.numero_serie !== ""
+      ? parsePositiveInt(body.numero_serie, "numero_serie")
+      : await execucoesRepository.getNextSerieNumber(execucaoId);
+
+  const peso_utilizado = parseNonNegativeInt(
+    body.peso_utilizado,
+    "peso_utilizado"
+  );
+  const repeticoes_realizadas = parseNonNegativeInt(
+    body.repeticoes_realizadas,
+    "repeticoes_realizadas"
+  );
+
+  return execucoesRepository.addSerie(execucaoId, {
+    numero_serie,
+    peso_utilizado,
+    repeticoes_realizadas,
+  });
+}
+
+export async function updateSerie(
+  serieId: string,
+  usuarioId: string,
+  body: Record<string, unknown>
+) {
+  const data: Parameters<typeof execucoesRepository.updateSerie>[2] = {};
+
+  if (body.numero_serie !== undefined) {
+    data.numero_serie = parsePositiveInt(body.numero_serie, "numero_serie");
+  }
+  if (body.peso_utilizado !== undefined) {
+    data.peso_utilizado = parseNonNegativeInt(
+      body.peso_utilizado,
+      "peso_utilizado"
+    );
+  }
+  if (body.repeticoes_realizadas !== undefined) {
+    data.repeticoes_realizadas = parseNonNegativeInt(
+      body.repeticoes_realizadas,
+      "repeticoes_realizadas"
+    );
+  }
+
+  const updated = await execucoesRepository.updateSerie(serieId, usuarioId, data);
+  if (!updated) {
+    throw createAppError("Série não encontrada.", 404, "SERIE_NOT_FOUND");
+  }
+  return updated;
+}
+
+export async function removeSerie(serieId: string, usuarioId: string) {
+  const deleted = await execucoesRepository.removeSerie(serieId, usuarioId);
+  if (!deleted) {
+    throw createAppError("Série não encontrada.", 404, "SERIE_NOT_FOUND");
+  }
+}
