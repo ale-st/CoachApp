@@ -1,6 +1,7 @@
 export interface AppConfig {
-    port: Number,
-    databaseURL: string,
+  port: number;
+  databaseURL: string;
+  jwtSecret: string;
 }
 
 export function loadConfig(): AppConfig {
@@ -13,6 +14,7 @@ export function loadConfig(): AppConfig {
 
   return {
     port: parseInt(process.env.PORT ?? "3000", 10),
-    databaseURL: databaseURL,
+    databaseURL,
+    jwtSecret: process.env.JWT_SECRET ?? "coachapp-dev-secret-change-in-prod",
   };
 }

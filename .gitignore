@@ -1,2 +1,7 @@
 /backend/.env
 /backend/node_modules
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
