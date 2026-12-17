@@ -1,16 +1,23 @@
 import bcrypt from "bcryptjs";
 import * as usuariosRepository from "./usuarios.repository";
 import { createAppError } from "../errors/errorHandler";
+import {
+  deleteProfilePhotoByStoredValue,
+  withResolvedPhoto,
+  withResolvedPhotos,
+} from "../storage/s3.service";
 
 function normalizeFotoPerfil(val: unknown): string | null | undefined {
   if (val === undefined) return undefined;
   if (val === null) return null;
   const trimmed = String(val).trim();
+  if (trimmed.includes("X-Amz-Signature=")) return undefined;
   return trimmed === "" ? null : trimmed;
 }
 
 export async function listAll() {
-  return usuariosRepository.findAll();
+  const users = await usuariosRepository.findAll();
+  return withResolvedPhotos(users);
 }
 
 export async function getById(id: string) {
@@ -18,7 +25,7 @@ export async function getById(id: string) {
   if (!usuario) {
     throw createAppError("Usuário não encontrado.", 404, "USER_NOT_FOUND");
   }
-  return usuario;
+  return withResolvedPhoto(usuario);
 }
 
 export async function create(body: {
@@ -60,13 +67,15 @@ export async function create(body: {
   const hashedPassword = await bcrypt.hash(senha, 10);
   const foto_perfil = normalizeFotoPerfil(body.foto_perfil) ?? null;
 
-  return usuariosRepository.create({
+  const created = await usuariosRepository.create({
     nome,
     email,
     senha: hashedPassword,
     admin: Boolean(body.admin ?? false),
     foto_perfil,
   });
+
+  return withResolvedPhoto(created);
 }
 
 export async function update(
@@ -132,19 +141,32 @@ export async function update(
   }
 
   if (body.foto_perfil !== undefined) {
-    data.foto_perfil = normalizeFotoPerfil(body.foto_perfil);
+    const normalized = normalizeFotoPerfil(body.foto_perfil);
+    if (normalized !== undefined) {
+      data.foto_perfil = normalized;
+    }
   }
 
   const updated = await usuariosRepository.update(id, data);
   if (!updated) {
     throw createAppError("Usuário não encontrado.", 404, "USER_NOT_FOUND");
   }
-  return updated;
+
+  if (
+    data.foto_perfil !== undefined &&
+    current.foto_perfil !== updated.foto_perfil
+  ) {
+    await deleteProfilePhotoByStoredValue(current.foto_perfil);
+  }
+
+  return withResolvedPhoto(updated);
 }
 
 export async function remove(id: string) {
+  const current = await usuariosRepository.findById(id);
   const deleted = await usuariosRepository.remove(id);
   if (!deleted) {
     throw createAppError("Usuário não encontrado.", 404, "USER_NOT_FOUND");
   }
+  await deleteProfilePhotoByStoredValue(current?.foto_perfil);
 }
