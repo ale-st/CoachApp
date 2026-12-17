@@ -141,12 +141,21 @@ export function LoginPage() {
                     {submitting ? "Entrando..." : "Entrar"}
                   </Button>
                 </form>
-                <div className="mt-4 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-                  Conta demo do seed:{" "}
-                  <span className="font-medium text-foreground">
-                    anasilva@coachapp.com
-                  </span>{" "}
-                  / <span className="font-medium text-foreground">aninha123</span>
+                <div className="mt-4 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground space-y-1">
+                  <div>
+                    Usuário comum:{" "}
+                    <span className="font-medium text-foreground">
+                      anasilva@coachapp.com
+                    </span>{" "}
+                    / <span className="font-medium text-foreground">aninha123</span>
+                  </div>
+                  <div>
+                    Administrador:{" "}
+                    <span className="font-medium text-foreground">
+                      admin@coachapp.com
+                    </span>{" "}
+                    / <span className="font-medium text-foreground">admin</span>
+                  </div>
                 </div>
               </TabsContent>
 

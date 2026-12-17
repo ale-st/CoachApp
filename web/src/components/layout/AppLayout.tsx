@@ -7,26 +7,41 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  User,
   Users,
   X,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/exercicios", label: "Exercícios", icon: Dumbbell, end: false },
   { to: "/rotinas", label: "Rotinas", icon: ClipboardList, end: false },
   { to: "/treinos", label: "Treinos", icon: Activity, end: false },
-  { to: "/usuarios", label: "Usuários", icon: Users, end: false },
 ];
+
+function getInitials(nome?: string): string {
+  if (!nome) return "?";
+  const parts = nome.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const navItems = [
+    ...BASE_NAV_ITEMS,
+    user?.admin
+      ? { to: "/usuarios", label: "Usuários", icon: Users, end: false }
+      : { to: "/perfil", label: "Perfil", icon: User, end: false },
+  ];
 
   function handleLogout() {
     logout();
@@ -48,7 +63,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <Separator />
 
       <nav className="flex-1 space-y-1 p-3">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           return (
             <NavLink
@@ -75,9 +90,31 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <Separator />
 
       <div className="p-4 space-y-3">
-        <div className="rounded-md bg-muted/70 px-3 py-2">
-          <p className="text-sm font-medium truncate">{user?.nome}</p>
-          <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+        <div className="flex items-center gap-2.5 rounded-md bg-muted/70 px-3 py-2">
+          {user?.foto_perfil ? (
+            <img
+              src={user.foto_perfil}
+              alt={user.nome}
+              className="h-9 w-9 rounded-full object-cover border shrink-0"
+            />
+          ) : (
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/15 text-primary text-xs font-semibold shrink-0">
+              {getInitials(user?.nome)}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <p className="text-sm font-medium truncate">{user?.nome}</p>
+              {user?.admin && (
+                <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                  Admin
+                </Badge>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground truncate">
+              {user?.email}
+            </p>
+          </div>
         </div>
         <Button
           variant="outline"
@@ -115,7 +152,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label="Abrir menu"
           >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {mobileOpen ? (
+              <X className="h-5 w-5" />
+            ) : (
+              <Menu className="h-5 w-5" />
+            )}
           </Button>
         </header>
 

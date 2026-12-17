@@ -24,8 +24,15 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+function getInitials(nome?: string): string {
+  if (!nome) return "?";
+  const parts = nome.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
 export function UsuariosPage() {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, updateCurrentUser } = useAuth();
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +42,8 @@ export function UsuariosPage() {
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [fotoPerfil, setFotoPerfil] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -62,6 +71,8 @@ export function UsuariosPage() {
     setNome("");
     setEmail("");
     setSenha("");
+    setIsAdmin(false);
+    setFotoPerfil("");
     setFormError(null);
     setDialogOpen(true);
   }
@@ -71,6 +82,8 @@ export function UsuariosPage() {
     setNome(u.nome);
     setEmail(u.email);
     setSenha("");
+    setIsAdmin(Boolean(u.admin));
+    setFotoPerfil(u.foto_perfil ?? "");
     setFormError(null);
     setDialogOpen(true);
   }
@@ -97,16 +110,23 @@ export function UsuariosPage() {
     setSaving(true);
     try {
       if (editing) {
-        await usuariosService.updateUsuario(editing.id, {
+        const updated = await usuariosService.updateUsuario(editing.id, {
           nome: nome.trim(),
           email: email.trim(),
+          admin: isAdmin,
+          foto_perfil: fotoPerfil.trim() || null,
           ...(senha ? { senha } : {}),
         });
+        if (updated.id === currentUser?.id) {
+          updateCurrentUser(updated);
+        }
       } else {
         await usuariosService.createUsuario({
           nome: nome.trim(),
           email: email.trim(),
           senha,
+          admin: isAdmin,
+          foto_perfil: fotoPerfil.trim() || null,
         });
       }
       setDialogOpen(false);
@@ -142,7 +162,7 @@ export function UsuariosPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Usuários</h1>
           <p className="text-sm text-muted-foreground">
-            Gerenciamento de contas cadastradas no sistema.
+            Gerenciamento administrativo de contas cadastradas no sistema.
           </p>
         </div>
         <Button onClick={openCreate}>
@@ -175,8 +195,9 @@ export function UsuariosPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs text-muted-foreground">
-                    <th className="py-2 pr-3">Nome</th>
+                    <th className="py-2 pr-3">Usuário</th>
                     <th className="py-2 pr-3">Email</th>
+                    <th className="py-2 pr-3">Papel</th>
                     <th className="py-2 text-right">Ações</th>
                   </tr>
                 </thead>
@@ -186,11 +207,31 @@ export function UsuariosPage() {
                     return (
                       <tr key={u.id}>
                         <td className="py-3 pr-3 font-medium">
-                          <span className="mr-2">{u.nome}</span>
-                          {isSelf && <Badge variant="success">Você</Badge>}
+                          <div className="flex items-center gap-2.5">
+                            {u.foto_perfil ? (
+                              <img
+                                src={u.foto_perfil}
+                                alt={u.nome}
+                                className="h-8 w-8 rounded-full object-cover border shrink-0"
+                              />
+                            ) : (
+                              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-primary text-xs font-semibold shrink-0">
+                                {getInitials(u.nome)}
+                              </div>
+                            )}
+                            <span>{u.nome}</span>
+                            {isSelf && <Badge variant="success">Você</Badge>}
+                          </div>
                         </td>
                         <td className="py-3 pr-3 text-muted-foreground">
                           {u.email}
+                        </td>
+                        <td className="py-3 pr-3">
+                          {u.admin ? (
+                            <Badge variant="default">Admin</Badge>
+                          ) : (
+                            <Badge variant="secondary">Usuário</Badge>
+                          )}
                         </td>
                         <td className="py-3 text-right space-x-1">
                           <Button
@@ -229,7 +270,7 @@ export function UsuariosPage() {
             </DialogTitle>
             <DialogDescription>
               {editing
-                ? "Atualize nome, email ou informe uma nova senha opcional."
+                ? "Atualize os dados, permissões ou informe uma nova senha opcional."
                 : "Crie uma nova conta de acesso ao CoachApp."}
             </DialogDescription>
           </DialogHeader>
@@ -263,6 +304,16 @@ export function UsuariosPage() {
             </div>
 
             <div className="space-y-1.5">
+              <Label htmlFor="u-foto">Foto de perfil (URL ou data URI)</Label>
+              <Input
+                id="u-foto"
+                value={fotoPerfil}
+                onChange={(e) => setFotoPerfil(e.target.value)}
+                placeholder="https://..."
+              />
+            </div>
+
+            <div className="space-y-1.5">
               <Label htmlFor="u-senha">
                 {editing ? "Nova senha (opcional)" : "Senha *"}
               </Label>
@@ -272,10 +323,23 @@ export function UsuariosPage() {
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 placeholder={
-                  editing ? "Deixe em branco para manter a atual" : "Mínimo 4 caracteres"
+                  editing
+                    ? "Deixe em branco para manter a atual"
+                    : "Mínimo 4 caracteres"
                 }
                 required={!editing}
               />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                id="u-admin"
+                type="checkbox"
+                checked={isAdmin}
+                onChange={(e) => setIsAdmin(e.target.checked)}
+                className="h-4 w-4 rounded border-input accent-primary"
+              />
+              <Label htmlFor="u-admin">Usuário administrador</Label>
             </div>
 
             <DialogFooter>

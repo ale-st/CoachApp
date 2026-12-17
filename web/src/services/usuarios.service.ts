@@ -13,6 +13,8 @@ export async function createUsuario(payload: {
   nome: string;
   email: string;
   senha: string;
+  admin?: boolean;
+  foto_perfil?: string | null;
 }): Promise<Usuario> {
   return apiRequest<Usuario>("/api/usuarios", {
     method: "POST",
@@ -22,7 +24,13 @@ export async function createUsuario(payload: {
 
 export async function updateUsuario(
   id: string,
-  payload: { nome?: string; email?: string; senha?: string }
+  payload: {
+    nome?: string;
+    email?: string;
+    senha?: string;
+    admin?: boolean;
+    foto_perfil?: string | null;
+  }
 ): Promise<Usuario> {
   return apiRequest<Usuario>(`/api/usuarios/${id}`, {
     method: "PUT",

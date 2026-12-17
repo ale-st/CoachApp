@@ -11,6 +11,7 @@ interface AuthContextValue {
   login: (email: string, senha: string) => Promise<void>;
   register: (nome: string, email: string, senha: string) => Promise<void>;
   logout: () => void;
+  updateCurrentUser: (usuario: Usuario) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -74,9 +75,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }
 
+  function updateCurrentUser(usuario: Usuario) {
+    setUser(usuario);
+  }
+
   return (
     <AuthContext.Provider
-      value={{ user, token, loading, login, register, logout }}
+      value={{
+        user,
+        token,
+        loading,
+        login,
+        register,
+        logout,
+        updateCurrentUser,
+      }}
     >
       {children}
     </AuthContext.Provider>
@@ -104,6 +117,16 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+export function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+
+  if (!user?.admin) {
+    return <Navigate to="/perfil" replace />;
   }
 
   return <>{children}</>;

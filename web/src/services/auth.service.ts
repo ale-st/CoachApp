@@ -25,3 +25,39 @@ export async function register(payload: {
 export async function getMe(): Promise<Usuario> {
   return apiRequest<Usuario>("/api/auth/me");
 }
+
+export async function updateProfile(input: {
+  nome?: string;
+  email?: string;
+  senha?: string;
+  foto_perfil?: string | null;
+  fotoFile?: File | null;
+}): Promise<Usuario> {
+  if (input.fotoFile) {
+    const form = new FormData();
+    if (input.nome !== undefined) form.append("nome", input.nome);
+    if (input.email !== undefined) form.append("email", input.email);
+    if (input.senha !== undefined && input.senha !== "") {
+      form.append("senha", input.senha);
+    }
+    form.append("foto_perfil", input.fotoFile);
+    return apiRequest<Usuario>("/api/auth/me", {
+      method: "PUT",
+      body: form,
+    });
+  }
+
+  return apiRequest<Usuario>("/api/auth/me", {
+    method: "PUT",
+    body: JSON.stringify({
+      ...(input.nome !== undefined ? { nome: input.nome } : {}),
+      ...(input.email !== undefined ? { email: input.email } : {}),
+      ...(input.senha !== undefined && input.senha !== ""
+        ? { senha: input.senha }
+        : {}),
+      ...(input.foto_perfil !== undefined
+        ? { foto_perfil: input.foto_perfil }
+        : {}),
+    }),
+  });
+}

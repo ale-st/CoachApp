@@ -1,5 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AuthProvider, ProtectedRoute } from "@/contexts/AuthContext";
+import {
+  AdminRoute,
+  AuthProvider,
+  ProtectedRoute,
+} from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { LoginPage } from "@/pages/LoginPage";
 import { DashboardPage } from "@/pages/DashboardPage";
@@ -9,6 +13,7 @@ import { RotinaDetalhePage } from "@/pages/RotinaDetalhePage";
 import { TreinosPage } from "@/pages/TreinosPage";
 import { TreinoDetalhePage } from "@/pages/TreinoDetalhePage";
 import { UsuariosPage } from "@/pages/UsuariosPage";
+import { PerfilPage } from "@/pages/PerfilPage";
 
 function ProtectedLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -73,10 +78,20 @@ export function App() {
             }
           />
           <Route
+            path="/perfil"
+            element={
+              <ProtectedLayout>
+                <PerfilPage />
+              </ProtectedLayout>
+            }
+          />
+          <Route
             path="/usuarios"
             element={
               <ProtectedLayout>
-                <UsuariosPage />
+                <AdminRoute>
+                  <UsuariosPage />
+                </AdminRoute>
               </ProtectedLayout>
             }
           />

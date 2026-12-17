@@ -9,6 +9,8 @@ export interface Usuario {
   id: string;
   nome: string;
   email: string;
+  admin: boolean;
+  foto_perfil: string | null;
 }
 
 export interface AuthResponse {
