@@ -2,6 +2,7 @@ import { apiRequest } from "./api";
 import type {
   Execucao,
   SerieExecucao,
+  TipoSerie,
   TreinoDetalhe,
   TreinoEstatisticas,
   TreinoListItem,
@@ -67,6 +68,8 @@ export async function createExecucao(payload: {
     numero_serie?: number;
     peso_utilizado?: number | null;
     repeticoes_realizadas?: number | null;
+    concluida?: boolean;
+    tipo?: TipoSerie;
   }>;
 }): Promise<Execucao> {
   return apiRequest<Execucao>("/api/execucoes", {
@@ -100,6 +103,8 @@ export async function addSerie(
     numero_serie?: number;
     peso_utilizado: number | null;
     repeticoes_realizadas: number | null;
+    concluida?: boolean;
+    tipo?: TipoSerie;
   }
 ): Promise<SerieExecucao> {
   return apiRequest<SerieExecucao>(`/api/execucoes/${execucaoId}/series`, {
@@ -114,6 +119,8 @@ export async function updateSerie(
     numero_serie?: number;
     peso_utilizado?: number | null;
     repeticoes_realizadas?: number | null;
+    concluida?: boolean;
+    tipo?: TipoSerie;
   }
 ): Promise<SerieExecucao> {
   return apiRequest<SerieExecucao>(`/api/series/${serieId}`, {

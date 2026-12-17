@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as treinosService from "@/services/treinos.service";
 import { ApiError } from "@/services/api";
-import type { SerieExecucao, TreinoDetalhe } from "@/types/api";
+import type { SerieExecucao, TipoSerie, TreinoDetalhe } from "@/types/api";
 
 export type WorkoutSyncState = "idle" | "saving" | "synced" | "error";
 export type SerieSyncStatus = "pending" | "syncing" | "synced" | "error";
 
-interface PendingSerieUpdate {
+export interface SerieDraftPayload {
   peso_utilizado: number;
   repeticoes_realizadas: number;
+  concluida: boolean;
+  tipo: TipoSerie;
+}
+
+interface PendingSerieUpdate extends SerieDraftPayload {
   updatedAt: number;
 }
 
 interface PendingWorkoutDraft {
   seriesUpdates: Record<string, PendingSerieUpdate>;
+  execucaoNotas: Record<string, { value: string | null; updatedAt: number }>;
   anotacoes?: { value: string | null; updatedAt: number };
 }
 
@@ -24,22 +30,24 @@ function getStorageKey(treinoId: string) {
 function readDraft(treinoId: string): PendingWorkoutDraft {
   try {
     const raw = localStorage.getItem(getStorageKey(treinoId));
-    if (!raw) return { seriesUpdates: {} };
+    if (!raw) return { seriesUpdates: {}, execucaoNotas: {} };
     const parsed = JSON.parse(raw) as Partial<PendingWorkoutDraft>;
     return {
       seriesUpdates: parsed.seriesUpdates ?? {},
+      execucaoNotas: parsed.execucaoNotas ?? {},
       anotacoes: parsed.anotacoes,
     };
   } catch {
-    return { seriesUpdates: {} };
+    return { seriesUpdates: {}, execucaoNotas: {} };
   }
 }
 
 function writeDraft(treinoId: string, draft: PendingWorkoutDraft): void {
   const hasSeries = Object.keys(draft.seriesUpdates).length > 0;
+  const hasExecNotas = Object.keys(draft.execucaoNotas).length > 0;
   const hasNotas = draft.anotacoes !== undefined;
   try {
-    if (!hasSeries && !hasNotas) {
+    if (!hasSeries && !hasExecNotas && !hasNotas) {
       localStorage.removeItem(getStorageKey(treinoId));
     } else {
       localStorage.setItem(getStorageKey(treinoId), JSON.stringify(draft));
@@ -60,6 +68,9 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
   const serieTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>(
     {}
   );
+  const execNotasTimersRef = useRef<
+    Record<string, ReturnType<typeof setTimeout>>
+  >({});
   const notasTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightCreatesRef = useRef<Record<string, Promise<string | null>>>({});
   const tempIdMapRef = useRef<Record<string, string>>({});
@@ -72,6 +83,7 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
       const draft = readDraft(treinoId);
       const pendingEntries =
         Object.keys(draft.seriesUpdates).length +
+        Object.keys(draft.execucaoNotas).length +
         (draft.anotacoes !== undefined ? 1 : 0) +
         Object.keys(inFlightCreatesRef.current).length;
 
@@ -123,6 +135,8 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
         await treinosService.updateSerie(serieId, {
           peso_utilizado: entry.peso_utilizado,
           repeticoes_realizadas: entry.repeticoes_realizadas,
+          concluida: entry.concluida,
+          tipo: entry.tipo,
         });
 
         const latestDraft = readDraft(treinoId);
@@ -132,7 +146,6 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
           writeDraft(treinoId, latestDraft);
           setSeriesSyncMap((prev) => ({ ...prev, [serieId]: "synced" }));
         } else if (latestEntry) {
-          // Usuário editou novamente enquanto o PUT estava em voo
           if (serieTimersRef.current[serieId]) {
             clearTimeout(serieTimersRef.current[serieId]);
           }
@@ -162,6 +175,54 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
       }
     },
     [treinoId, resolveSerieId, recomputeStatus]
+  );
+
+  const syncExecucaoNotas = useCallback(
+    async (execucaoId: string): Promise<boolean> => {
+      if (!treinoId) return true;
+      const draft = readDraft(treinoId);
+      const entry = draft.execucaoNotas[execucaoId];
+      if (!entry) {
+        recomputeStatus();
+        return true;
+      }
+
+      const sentAt = entry.updatedAt;
+      inFlightCountRef.current += 1;
+      recomputeStatus();
+
+      try {
+        await treinosService.updateExecucao(execucaoId, {
+          anotacoes: entry.value,
+        });
+
+        const latestDraft = readDraft(treinoId);
+        const latest = latestDraft.execucaoNotas[execucaoId];
+        if (latest && latest.updatedAt === sentAt) {
+          delete latestDraft.execucaoNotas[execucaoId];
+          writeDraft(treinoId, latestDraft);
+        } else if (latest) {
+          if (execNotasTimersRef.current[execucaoId]) {
+            clearTimeout(execNotasTimersRef.current[execucaoId]);
+          }
+          execNotasTimersRef.current[execucaoId] = setTimeout(() => {
+            void syncExecucaoNotas(execucaoId);
+          }, 500);
+        }
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof ApiError
+            ? err.message
+            : "Falha ao sincronizar notas do exercício.";
+        recomputeStatus(msg);
+        return false;
+      } finally {
+        inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+        recomputeStatus();
+      }
+    },
+    [treinoId, recomputeStatus]
   );
 
   const syncAnotacoes = useCallback(async (): Promise<boolean> => {
@@ -208,16 +269,14 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
   const queueSerieUpdate = useCallback(
     (
       rawSerieId: string,
-      peso: number,
-      reps: number,
+      payload: SerieDraftPayload,
       immediate = false
     ) => {
       if (!treinoId) return;
       const serieId = resolveSerieId(rawSerieId);
       const draft = readDraft(treinoId);
       draft.seriesUpdates[serieId] = {
-        peso_utilizado: peso,
-        repeticoes_realizadas: reps,
+        ...payload,
         updatedAt: Date.now(),
       };
       writeDraft(treinoId, draft);
@@ -232,7 +291,6 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
       }
 
       if (serieId.startsWith("temp-")) {
-        // Será sincronizado automaticamente assim que o POST resolver o ID real
         return;
       }
 
@@ -246,6 +304,35 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
       }
     },
     [treinoId, resolveSerieId, recomputeStatus, syncSingleSerie]
+  );
+
+  const queueExecucaoNotasUpdate = useCallback(
+    (execucaoId: string, anotacoes: string | null, immediate = false) => {
+      if (!treinoId) return;
+      const draft = readDraft(treinoId);
+      draft.execucaoNotas[execucaoId] = {
+        value: anotacoes,
+        updatedAt: Date.now(),
+      };
+      writeDraft(treinoId, draft);
+      setSyncState("saving");
+      recomputeStatus();
+
+      if (execNotasTimersRef.current[execucaoId]) {
+        clearTimeout(execNotasTimersRef.current[execucaoId]);
+        delete execNotasTimersRef.current[execucaoId];
+      }
+
+      if (immediate) {
+        void syncExecucaoNotas(execucaoId);
+      } else {
+        execNotasTimersRef.current[execucaoId] = setTimeout(() => {
+          delete execNotasTimersRef.current[execucaoId];
+          void syncExecucaoNotas(execucaoId);
+        }, 800);
+      }
+    },
+    [treinoId, recomputeStatus, syncExecucaoNotas]
   );
 
   const queueAnotacoesUpdate = useCallback(
@@ -281,7 +368,11 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
     (
       execucaoId: string,
       numeroSerie: number,
-      initial: { peso_utilizado: number; repeticoes_realizadas: number },
+      initial: {
+        peso_utilizado: number;
+        repeticoes_realizadas: number;
+        tipo?: TipoSerie;
+      },
       onLocalInsert: (tempSerie: SerieExecucao) => void,
       onIdResolved: (tempId: string, realSerie: SerieExecucao) => void
     ) => {
@@ -294,6 +385,8 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
         numero_serie: numeroSerie,
         peso_utilizado: initial.peso_utilizado,
         repeticoes_realizadas: initial.repeticoes_realizadas,
+        concluida: false,
+        tipo: initial.tipo ?? "normal",
       };
 
       onLocalInsert(tempSerie);
@@ -308,6 +401,8 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
             numero_serie: numeroSerie,
             peso_utilizado: initial.peso_utilizado,
             repeticoes_realizadas: initial.repeticoes_realizadas,
+            concluida: false,
+            tipo: initial.tipo ?? "normal",
           });
 
           if (deletedTempIdsRef.current.has(tempId)) {
@@ -318,7 +413,6 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
 
           tempIdMapRef.current[tempId] = created.id;
 
-          // Verifica se o usuário editou peso/reps enquanto o POST estava em voo
           const draft = readDraft(treinoId);
           const pendingForTemp = draft.seriesUpdates[tempId];
           let finalSerie = created;
@@ -331,6 +425,8 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
               ...created,
               peso_utilizado: pendingForTemp.peso_utilizado,
               repeticoes_realizadas: pendingForTemp.repeticoes_realizadas,
+              concluida: pendingForTemp.concluida,
+              tipo: pendingForTemp.tipo,
             };
           }
 
@@ -427,17 +523,19 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
   const flushAll = useCallback(async (): Promise<boolean> => {
     if (!treinoId) return true;
 
-    // Cancela timers pendentes para enviar imediatamente
     for (const key of Object.keys(serieTimersRef.current)) {
       clearTimeout(serieTimersRef.current[key]);
       delete serieTimersRef.current[key];
+    }
+    for (const key of Object.keys(execNotasTimersRef.current)) {
+      clearTimeout(execNotasTimersRef.current[key]);
+      delete execNotasTimersRef.current[key];
     }
     if (notasTimerRef.current) {
       clearTimeout(notasTimerRef.current);
       notasTimerRef.current = null;
     }
 
-    // Aguarda criações de séries que estejam em voo
     const creates = Object.values(inFlightCreatesRef.current);
     if (creates.length > 0) {
       await Promise.all(creates);
@@ -447,22 +545,25 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
     const serieIds = Object.keys(draft.seriesUpdates).filter(
       (id) => !resolveSerieId(id).startsWith("temp-")
     );
+    const execIds = Object.keys(draft.execucaoNotas);
 
     const results = await Promise.all([
       ...serieIds.map((id) => syncSingleSerie(id)),
+      ...execIds.map((id) => syncExecucaoNotas(id)),
       draft.anotacoes ? syncAnotacoes() : Promise.resolve(true),
     ]);
 
     return results.every(Boolean);
-  }, [treinoId, resolveSerieId, syncSingleSerie, syncAnotacoes]);
+  }, [treinoId, resolveSerieId, syncSingleSerie, syncExecucaoNotas, syncAnotacoes]);
 
   const mergeWithLocalDraft = useCallback(
     (treino: TreinoDetalhe): TreinoDetalhe => {
       const draft = readDraft(treino.id);
       const hasPendingSeries = Object.keys(draft.seriesUpdates).length > 0;
+      const hasPendingExecNotas = Object.keys(draft.execucaoNotas).length > 0;
       const hasPendingNotas = draft.anotacoes !== undefined;
 
-      if (!hasPendingSeries && !hasPendingNotas) {
+      if (!hasPendingSeries && !hasPendingExecNotas && !hasPendingNotas) {
         return treino;
       }
 
@@ -474,6 +575,10 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
             : treino.anotacoes,
         execucoes: treino.execucoes.map((ex) => ({
           ...ex,
+          anotacoes:
+            draft.execucaoNotas[ex.id] !== undefined
+              ? draft.execucaoNotas[ex.id].value
+              : ex.anotacoes,
           series: ex.series.map((s) => {
             const pending = draft.seriesUpdates[s.id];
             if (!pending) return s;
@@ -481,12 +586,13 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
               ...s,
               peso_utilizado: pending.peso_utilizado,
               repeticoes_realizadas: pending.repeticoes_realizadas,
+              concluida: pending.concluida,
+              tipo: pending.tipo,
             };
           }),
         })),
       };
 
-      // Dispara sincronização em background dos itens recuperados do rascunho local
       setTimeout(() => {
         void flushAll();
       }, 100);
@@ -496,7 +602,6 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
     [flushAll]
   );
 
-  // Sincroniza automaticamente se a conexão voltar
   useEffect(() => {
     const onOnline = () => {
       void flushAll();
@@ -507,11 +612,13 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
     };
   }, [flushAll]);
 
-  // Limpa timers ao desmontar (rascunho local fica preservado no localStorage)
   useEffect(() => {
     return () => {
       for (const key of Object.keys(serieTimersRef.current)) {
         clearTimeout(serieTimersRef.current[key]);
+      }
+      for (const key of Object.keys(execNotasTimersRef.current)) {
+        clearTimeout(execNotasTimersRef.current[key]);
       }
       if (notasTimerRef.current) {
         clearTimeout(notasTimerRef.current);
@@ -526,6 +633,7 @@ export function useWorkoutAutoSync(treinoId: string | undefined) {
     seriesSyncMap,
     mergeWithLocalDraft,
     queueSerieUpdate,
+    queueExecucaoNotasUpdate,
     queueAnotacoesUpdate,
     createSerieOptimistic,
     deleteSerieOptimistic,

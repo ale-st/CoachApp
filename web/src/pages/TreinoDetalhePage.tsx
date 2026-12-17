@@ -1,26 +1,27 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
   Check,
   CheckCircle2,
+  Clock,
   Cloud,
   CloudUpload,
-  Loader2,
   Plus,
+  SkipForward,
+  Timer,
   Trash2,
 } from "lucide-react";
 import * as treinosService from "@/services/treinos.service";
 import * as exerciciosService from "@/services/exercicios.service";
 import { ApiError } from "@/services/api";
-import {
-  useWorkoutAutoSync,
-  type SerieSyncStatus,
-} from "@/hooks/useWorkoutAutoSync";
+import { useWorkoutAutoSync } from "@/hooks/useWorkoutAutoSync";
 import type {
   Exercicio,
+  SerieAnterior,
   SerieExecucao,
+  TipoSerie,
   TreinoDetalhe,
   TreinoResumo,
 } from "@/types/api";
@@ -46,17 +47,119 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 
+const REST_OPTIONS = [
+  { label: "Desligado", seconds: 0 },
+  { label: "30s", seconds: 30 },
+  { label: "60s", seconds: 60 },
+  { label: "90s", seconds: 90 },
+  { label: "2m", seconds: 120 },
+  { label: "3m", seconds: 180 },
+];
+
+const SET_TYPE_CYCLE: TipoSerie[] = ["normal", "warmup", "drop", "failure"];
+
+const SET_TYPE_META: Record<
+  TipoSerie,
+  { badge: string | null; title: string; className: string }
+> = {
+  normal: {
+    badge: null,
+    title: "Série Normal (clique para alterar tipo)",
+    className: "bg-muted text-foreground hover:bg-muted/80",
+  },
+  warmup: {
+    badge: "W",
+    title: "Aquecimento (Warm-up) — clique para alterar",
+    className: "bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200/80",
+  },
+  drop: {
+    badge: "D",
+    title: "Drop Set (sem descanso automático) — clique para alterar",
+    className: "bg-sky-100 text-sky-800 border-sky-300 hover:bg-sky-200/80",
+  },
+  failure: {
+    badge: "F",
+    title: "Série até a Falha — clique para alterar",
+    className: "bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200/80",
+  },
+};
+
+function formatSeconds(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function getRestPreference(exercicioId: string): number {
+  try {
+    const raw = localStorage.getItem(`coachapp_rest_${exercicioId}`);
+    if (raw === null) return 90;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : 90;
+  } catch {
+    return 90;
+  }
+}
+
+function setRestPreference(exercicioId: string, seconds: number): void {
+  try {
+    localStorage.setItem(`coachapp_rest_${exercicioId}`, String(seconds));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function playRestFinishedBeep() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.36);
+  } catch {
+    // Silencioso se navegador bloquear autoplay de áudio
+  }
+}
+
 function SerieRow({
   serie,
-  syncStatus,
+  normalIndex,
+  anterior,
   onChangeValues,
   onBlurValues,
+  onToggleComplete,
+  onCycleType,
+  onApplyPrevious,
   onDelete,
 }: {
   serie: SerieExecucao;
-  syncStatus?: SerieSyncStatus;
-  onChangeValues: (serieId: string, peso: number, reps: number) => void;
-  onBlurValues: (serieId: string, peso: number, reps: number) => void;
+  normalIndex: number;
+  anterior?: SerieAnterior;
+  onChangeValues: (serie: SerieExecucao, peso: number, reps: number) => void;
+  onBlurValues: (serie: SerieExecucao, peso: number, reps: number) => void;
+  onToggleComplete: (serie: SerieExecucao, peso: number, reps: number) => void;
+  onCycleType: (serie: SerieExecucao, peso: number, reps: number) => void;
+  onApplyPrevious: (
+    serie: SerieExecucao,
+    peso: number,
+    reps: number
+  ) => void;
   onDelete: (serieId: string) => void;
 }) {
   const [pesoStr, setPesoStr] = useState(
@@ -68,7 +171,6 @@ function SerieRow({
       : "0"
   );
 
-  // Sincroniza o estado local dos inputs quando a série vem do banco/merge
   useEffect(() => {
     setPesoStr(
       serie.peso_utilizado !== null ? String(serie.peso_utilizado) : "0"
@@ -89,64 +191,128 @@ function SerieRow({
   function handlePesoChange(e: React.ChangeEvent<HTMLInputElement>) {
     const raw = e.target.value;
     setPesoStr(raw);
-    onChangeValues(serie.id, parseNumeric(raw), parseNumeric(repsStr));
+    onChangeValues(serie, parseNumeric(raw), parseNumeric(repsStr));
   }
 
   function handleRepsChange(e: React.ChangeEvent<HTMLInputElement>) {
     const raw = e.target.value;
     setRepsStr(raw);
-    onChangeValues(serie.id, parseNumeric(pesoStr), parseNumeric(raw));
+    onChangeValues(serie, parseNumeric(pesoStr), parseNumeric(raw));
   }
 
   function handleBlur() {
-    onBlurValues(serie.id, parseNumeric(pesoStr), parseNumeric(repsStr));
+    onBlurValues(serie, parseNumeric(pesoStr), parseNumeric(repsStr));
   }
 
+  const tipoMeta = SET_TYPE_META[serie.tipo ?? "normal"];
+  const tipoLabel = tipoMeta.badge ?? String(normalIndex);
+
   return (
-    <tr className="border-b last:border-b-0">
-      <td className="py-2 pr-3 text-sm font-medium">#{serie.numero_serie}</td>
-      <td className="py-2 pr-3 w-32">
+    <tr
+      className={`border-b last:border-b-0 transition-colors ${
+        serie.concluida ? "bg-emerald-50/80" : ""
+      }`}
+    >
+      {/* Tipo / Número da Série */}
+      <td className="py-2 pr-2">
+        <button
+          type="button"
+          title={tipoMeta.title}
+          onClick={() =>
+            onCycleType(serie, parseNumeric(pesoStr), parseNumeric(repsStr))
+          }
+          className={`inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-bold transition-colors ${tipoMeta.className}`}
+        >
+          {tipoLabel}
+        </button>
+      </td>
+
+      {/* Anterior */}
+      <td className="py-2 pr-2 text-xs text-muted-foreground whitespace-nowrap">
+        {anterior &&
+        anterior.peso_utilizado !== null &&
+        anterior.repeticoes_realizadas !== null ? (
+          <button
+            type="button"
+            title="Clique para copiar carga e repetições anteriores"
+            onClick={() =>
+              onApplyPrevious(
+                serie,
+                anterior.peso_utilizado ?? 0,
+                anterior.repeticoes_realizadas ?? 0
+              )
+            }
+            className="rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground transition-colors"
+          >
+            {anterior.peso_utilizado} kg × {anterior.repeticoes_realizadas}
+          </button>
+        ) : (
+          <span className="px-1.5">—</span>
+        )}
+      </td>
+
+      {/* Peso */}
+      <td className="py-2 pr-2 w-24 sm:w-28">
         <Input
           type="number"
           min={0}
           value={pesoStr}
           onChange={handlePesoChange}
           onBlur={handleBlur}
-          className="h-8"
+          className={`h-8 text-center ${
+            serie.concluida ? "bg-white/90 border-emerald-300" : ""
+          }`}
           aria-label={`Peso série ${serie.numero_serie}`}
         />
       </td>
-      <td className="py-2 pr-3 w-32">
+
+      {/* Repetições */}
+      <td className="py-2 pr-2 w-24 sm:w-28">
         <Input
           type="number"
           min={0}
           value={repsStr}
           onChange={handleRepsChange}
           onBlur={handleBlur}
-          className="h-8"
+          className={`h-8 text-center ${
+            serie.concluida ? "bg-white/90 border-emerald-300" : ""
+          }`}
           aria-label={`Repetições série ${serie.numero_serie}`}
         />
       </td>
+
+      {/* Botão Concluir Série (Estilo Hevy) */}
       <td className="py-2 text-right">
-        <div className="inline-flex items-center justify-end gap-2">
-          <span
-            className="inline-flex items-center justify-center w-5 h-5"
-            title={
-              syncStatus === "syncing" || syncStatus === "pending"
-                ? "Salvo localmente · enviando..."
-                : syncStatus === "error"
-                  ? "Falha ao enviar para o servidor"
-                  : "Sincronizado"
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              onToggleComplete(
+                serie,
+                parseNumeric(pesoStr),
+                parseNumeric(repsStr)
+              )
             }
+            title={
+              serie.concluida
+                ? "Desmarcar série concluída"
+                : "Marcar série como concluída"
+            }
+            aria-label={
+              serie.concluida
+                ? `Desmarcar série ${serie.numero_serie}`
+                : `Concluir série ${serie.numero_serie}`
+            }
+            aria-pressed={serie.concluida}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-all ${
+              serie.concluida
+                ? "border-emerald-600 bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
+                : "border-input bg-card text-muted-foreground hover:border-emerald-500 hover:text-emerald-600"
+            }`}
           >
-            {syncStatus === "syncing" || syncStatus === "pending" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
-            ) : syncStatus === "error" ? (
-              <AlertCircle className="h-3.5 w-3.5 text-destructive" />
-            ) : (
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
-            )}
-          </span>
+            <Check className="h-4 w-4 stroke-[2.5]" />
+          </button>
+
           <Button
             size="icon"
             variant="ghost"
@@ -167,9 +333,9 @@ export function TreinoDetalhePage() {
   const {
     syncState,
     lastError,
-    seriesSyncMap,
     mergeWithLocalDraft,
     queueSerieUpdate,
+    queueExecucaoNotasUpdate,
     queueAnotacoesUpdate,
     createSerieOptimistic,
     deleteSerieOptimistic,
@@ -184,6 +350,25 @@ export function TreinoDetalhePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [finishingTreino, setFinishingTreino] = useState(false);
+
+  // Cronômetro do treino ativo
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  // Seletor de descanso por exercício
+  const [restSecondsByEx, setRestSecondsByEx] = useState<
+    Record<string, number>
+  >({});
+
+  // Timer de descanso flutuante
+  const [restTimer, setRestTimer] = useState<{
+    exercicioNome: string;
+    totalSeconds: number;
+    remainingSeconds: number;
+    finished: boolean;
+  } | null>(null);
+  const restDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   const [addExOpen, setAddExOpen] = useState(false);
   const [newExId, setNewExId] = useState("");
@@ -205,6 +390,13 @@ export function TreinoDetalhePage() {
       setTreino(merged);
       setAnotacoes(merged.anotacoes ?? "");
       setResumo(res);
+
+      const initialRest: Record<string, number> = {};
+      for (const ex of merged.execucoes) {
+        initialRest[ex.exercicio_id] = getRestPreference(ex.exercicio_id);
+      }
+      setRestSecondsByEx(initialRest);
+
       if (exercicios.length === 0) {
         setExercicios(exs);
         setNewExId(exs[0]?.id ?? "");
@@ -222,6 +414,102 @@ export function TreinoDetalhePage() {
     loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  // Cronômetro em tempo real do treino
+  useEffect(() => {
+    if (!treino?.iniciado_em) return;
+    const startMs = new Date(treino.iniciado_em).getTime();
+    if (Number.isNaN(startMs)) return;
+
+    if (treino.concluido && treino.concluido_em) {
+      const endMs = new Date(treino.concluido_em).getTime();
+      if (!Number.isNaN(endMs) && endMs >= startMs) {
+        setElapsedSeconds(Math.floor((endMs - startMs) / 1000));
+      }
+      return;
+    }
+
+    const updateElapsed = () => {
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
+    };
+    updateElapsed();
+    const interval = setInterval(updateElapsed, 1000);
+    return () => clearInterval(interval);
+  }, [treino?.iniciado_em, treino?.concluido, treino?.concluido_em]);
+
+  // Contagem regressiva do Timer de Descanso
+  useEffect(() => {
+    if (!restTimer || restTimer.finished) return;
+
+    const interval = setInterval(() => {
+      setRestTimer((prev) => {
+        if (!prev || prev.finished) return prev;
+        if (prev.remainingSeconds <= 1) {
+          playRestFinishedBeep();
+          return { ...prev, remainingSeconds: 0, finished: true };
+        }
+        return { ...prev, remainingSeconds: prev.remainingSeconds - 1 };
+      });
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [restTimer?.finished, Boolean(restTimer)]);
+
+  // Auto-oculta banner de descanso concluído após 4s
+  useEffect(() => {
+    if (restDismissTimerRef.current) {
+      clearTimeout(restDismissTimerRef.current);
+      restDismissTimerRef.current = null;
+    }
+    if (restTimer?.finished) {
+      restDismissTimerRef.current = setTimeout(() => {
+        setRestTimer(null);
+      }, 4000);
+    }
+    return () => {
+      if (restDismissTimerRef.current) {
+        clearTimeout(restDismissTimerRef.current);
+      }
+    };
+  }, [restTimer?.finished]);
+
+  // Métricas ao vivo estilo Hevy (volume e séries concluídas)
+  const liveStats = useMemo(() => {
+    if (!treino) {
+      return { completedSets: 0, totalSets: 0, completedVolume: 0 };
+    }
+    let completedSets = 0;
+    let totalSets = 0;
+    let completedVolume = 0;
+
+    for (const ex of treino.execucoes) {
+      for (const s of ex.series) {
+        totalSets += 1;
+        if (s.concluida) {
+          completedSets += 1;
+          completedVolume +=
+            (s.peso_utilizado ?? 0) * (s.repeticoes_realizadas ?? 0);
+        }
+      }
+    }
+    return { completedSets, totalSets, completedVolume };
+  }, [treino]);
+
+  function startRestTimer(exercicioId: string, exercicioNome: string) {
+    const seconds = restSecondsByEx[exercicioId] ?? getRestPreference(exercicioId);
+    if (seconds <= 0) return;
+    setRestTimer({
+      exercicioNome,
+      totalSeconds: seconds,
+      remainingSeconds: seconds,
+      finished: false,
+    });
+  }
+
+  function handleChangeRestPreference(exercicioId: string, seconds: number) {
+    setRestPreference(exercicioId, seconds);
+    setRestSecondsByEx((prev) => ({ ...prev, [exercicioId]: seconds }));
+  }
 
   async function refreshResumo() {
     if (!id) return;
@@ -257,6 +545,24 @@ export function TreinoDetalhePage() {
     queueAnotacoesUpdate(anotacoes.trim() || null, true);
   }
 
+  function handleExecNotasChange(execucaoId: string, value: string) {
+    setTreino((prev) =>
+      prev
+        ? {
+            ...prev,
+            execucoes: prev.execucoes.map((ex) =>
+              ex.id === execucaoId ? { ...ex, anotacoes: value || null } : ex
+            ),
+          }
+        : prev
+    );
+    queueExecucaoNotasUpdate(execucaoId, value.trim() || null, false);
+  }
+
+  function handleExecNotasBlur(execucaoId: string, value: string) {
+    queueExecucaoNotasUpdate(execucaoId, value.trim() || null, true);
+  }
+
   async function handleFinishTreino() {
     if (!treino) return;
     setFinishingTreino(true);
@@ -268,6 +574,7 @@ export function TreinoDetalhePage() {
         concluido: true,
       });
       setTreino(updated);
+      setRestTimer(null);
       const res = await treinosService.getTreinoResumo(treino.id);
       setResumo(res);
     } catch (err) {
@@ -285,19 +592,29 @@ export function TreinoDetalhePage() {
     setAddingEx(true);
     setError(null);
     try {
-      const createdExec = await treinosService.createExecucao({
+      await treinosService.createExecucao({
         treino_id: treino.id,
         exercicio_id: newExId,
         anotacoes: newExNotas.trim() || null,
         series: [
-          { numero_serie: 1, peso_utilizado: 0, repeticoes_realizadas: 10 },
+          {
+            numero_serie: 1,
+            peso_utilizado: 0,
+            repeticoes_realizadas: 10,
+            concluida: false,
+            tipo: "normal",
+          },
         ],
       });
-      setTreino((prev) =>
-        prev
-          ? { ...prev, execucoes: [...prev.execucoes, createdExec] }
-          : prev
+      // Recarrega para obter também series_anteriores desse exercício
+      const refreshed = mergeWithLocalDraft(
+        await treinosService.getTreinoById(treino.id)
       );
+      setTreino(refreshed);
+      setRestSecondsByEx((prev) => ({
+        ...prev,
+        [newExId]: prev[newExId] ?? getRestPreference(newExId),
+      }));
       setAddExOpen(false);
       setNewExNotas("");
     } catch (err) {
@@ -342,9 +659,15 @@ export function TreinoDetalhePage() {
         0
       ) + 1;
 
+    const prevFallback = exec.series_anteriores?.[exec.series.length];
     const initialValues = {
-      peso_utilizado: lastSerie?.peso_utilizado ?? 0,
-      repeticoes_realizadas: lastSerie?.repeticoes_realizadas ?? 10,
+      peso_utilizado:
+        lastSerie?.peso_utilizado ?? prevFallback?.peso_utilizado ?? 0,
+      repeticoes_realizadas:
+        lastSerie?.repeticoes_realizadas ??
+        prevFallback?.repeticoes_realizadas ??
+        10,
+      tipo: "normal" as TipoSerie,
     };
 
     createSerieOptimistic(
@@ -387,7 +710,10 @@ export function TreinoDetalhePage() {
     );
   }
 
-  function updateLocalSerie(serieId: string, peso: number, reps: number) {
+  function updateLocalSerie(
+    serieId: string,
+    patch: Partial<Pick<SerieExecucao, "peso_utilizado" | "repeticoes_realizadas" | "concluida" | "tipo">>
+  ) {
     setTreino((prev) =>
       prev
         ? {
@@ -395,13 +721,7 @@ export function TreinoDetalhePage() {
             execucoes: prev.execucoes.map((ex) => ({
               ...ex,
               series: ex.series.map((s) =>
-                s.id === serieId
-                  ? {
-                      ...s,
-                      peso_utilizado: peso,
-                      repeticoes_realizadas: reps,
-                    }
-                  : s
+                s.id === serieId ? { ...s, ...patch } : s
               ),
             })),
           }
@@ -409,14 +729,113 @@ export function TreinoDetalhePage() {
     );
   }
 
-  function handleChangeSerie(serieId: string, peso: number, reps: number) {
-    updateLocalSerie(serieId, peso, reps);
-    queueSerieUpdate(serieId, peso, reps, false);
+  function handleChangeSerie(serie: SerieExecucao, peso: number, reps: number) {
+    updateLocalSerie(serie.id, {
+      peso_utilizado: peso,
+      repeticoes_realizadas: reps,
+    });
+    queueSerieUpdate(
+      serie.id,
+      {
+        peso_utilizado: peso,
+        repeticoes_realizadas: reps,
+        concluida: Boolean(serie.concluida),
+        tipo: serie.tipo ?? "normal",
+      },
+      false
+    );
   }
 
-  function handleBlurSerie(serieId: string, peso: number, reps: number) {
-    updateLocalSerie(serieId, peso, reps);
-    queueSerieUpdate(serieId, peso, reps, true);
+  function handleBlurSerie(serie: SerieExecucao, peso: number, reps: number) {
+    updateLocalSerie(serie.id, {
+      peso_utilizado: peso,
+      repeticoes_realizadas: reps,
+    });
+    queueSerieUpdate(
+      serie.id,
+      {
+        peso_utilizado: peso,
+        repeticoes_realizadas: reps,
+        concluida: Boolean(serie.concluida),
+        tipo: serie.tipo ?? "normal",
+      },
+      true
+    );
+  }
+
+  function handleToggleComplete(
+    execucaoId: string,
+    exercicioId: string,
+    exercicioNome: string,
+    serie: SerieExecucao,
+    peso: number,
+    reps: number
+  ) {
+    const nextConcluida = !serie.concluida;
+    updateLocalSerie(serie.id, {
+      peso_utilizado: peso,
+      repeticoes_realizadas: reps,
+      concluida: nextConcluida,
+    });
+    queueSerieUpdate(
+      serie.id,
+      {
+        peso_utilizado: peso,
+        repeticoes_realizadas: reps,
+        concluida: nextConcluida,
+        tipo: serie.tipo ?? "normal",
+      },
+      true
+    );
+
+    if (nextConcluida && serie.tipo !== "drop") {
+      // Inicia timer de descanso estilo Hevy (exceto Drop Set)
+      void execucaoId;
+      startRestTimer(exercicioId, exercicioNome);
+    }
+  }
+
+  function handleCycleType(serie: SerieExecucao, peso: number, reps: number) {
+    const currentIdx = SET_TYPE_CYCLE.indexOf(serie.tipo ?? "normal");
+    const nextTipo =
+      SET_TYPE_CYCLE[(currentIdx + 1) % SET_TYPE_CYCLE.length];
+
+    updateLocalSerie(serie.id, {
+      peso_utilizado: peso,
+      repeticoes_realizadas: reps,
+      tipo: nextTipo,
+    });
+    queueSerieUpdate(
+      serie.id,
+      {
+        peso_utilizado: peso,
+        repeticoes_realizadas: reps,
+        concluida: Boolean(serie.concluida),
+        tipo: nextTipo,
+      },
+      true
+    );
+  }
+
+  function handleApplyPrevious(
+    serie: SerieExecucao,
+    peso: number,
+    reps: number
+  ) {
+    updateLocalSerie(serie.id, {
+      peso_utilizado: peso,
+      repeticoes_realizadas: reps,
+    });
+    queueSerieUpdate(
+      serie.id,
+      {
+        peso_utilizado: peso,
+        repeticoes_realizadas: reps,
+        concluida: Boolean(serie.concluida),
+        tipo: serie.tipo ?? "normal",
+      },
+      true
+    );
   }
 
   function handleDeleteSerie(serieId: string) {
@@ -462,7 +881,7 @@ export function TreinoDetalhePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-5 ${restTimer ? "pb-24" : ""}`}>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div className="space-y-1">
@@ -509,17 +928,6 @@ export function TreinoDetalhePage() {
               </div>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Iniciado em:{" "}
-            {treino.iniciado_em
-              ? new Date(treino.iniciado_em).toLocaleString("pt-BR")
-              : "—"}
-            {treino.concluido_em
-              ? ` · Concluído em: ${new Date(
-                  treino.concluido_em
-                ).toLocaleString("pt-BR")}`
-              : ""}
-          </p>
           {lastError && (
             <p className="text-xs text-destructive">{lastError}</p>
           )}
@@ -539,15 +947,40 @@ export function TreinoDetalhePage() {
         </div>
       </div>
 
+      {/* Barra de Métricas Ao Vivo (Estilo Hevy) */}
+      <div className="grid grid-cols-3 gap-3 rounded-lg border bg-card p-3.5 shadow-sm">
+        <div className="space-y-0.5">
+          <p className="text-xs text-muted-foreground flex items-center gap-1">
+            <Clock className="h-3.5 w-3.5 text-primary" />
+            Duração
+          </p>
+          <p className="text-lg font-bold tabular-nums">
+            {formatSeconds(elapsedSeconds)}
+          </p>
+        </div>
+        <div className="space-y-0.5 border-x px-3">
+          <p className="text-xs text-muted-foreground">Volume Concluído</p>
+          <p className="text-lg font-bold tabular-nums">
+            {liveStats.completedVolume.toLocaleString("pt-BR")} kg
+          </p>
+        </div>
+        <div className="space-y-0.5 pl-1">
+          <p className="text-xs text-muted-foreground">Séries</p>
+          <p className="text-lg font-bold tabular-nums">
+            {liveStats.completedSets} / {liveStats.totalSets}
+          </p>
+        </div>
+      </div>
+
       {error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </div>
       )}
 
-      {/* Anotações (auto-save) */}
+      {/* Anotações gerais do treino (auto-save) */}
       <Card>
-        <CardContent className="pt-5 space-y-1.5">
+        <CardContent className="pt-4 space-y-1.5">
           <div className="flex items-center justify-between">
             <Label htmlFor="treino-anotacoes">Anotações do Treino</Label>
             <span className="text-xs text-muted-foreground">
@@ -560,7 +993,7 @@ export function TreinoDetalhePage() {
             onChange={(e) => handleAnotacoesChange(e.target.value)}
             onBlur={handleAnotacoesBlur}
             placeholder="Como foi o treino, sensação de fadiga, ajustes para a próxima sessão..."
-            className="min-h-[60px]"
+            className="min-h-[56px]"
           />
         </CardContent>
       </Card>
@@ -587,72 +1020,138 @@ export function TreinoDetalhePage() {
               </CardContent>
             </Card>
           ) : (
-            treino.execucoes.map((ex) => (
-              <Card key={ex.id}>
-                <CardHeader className="pb-3 flex flex-row items-start justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-base">
-                      {ex.ordem ? `${ex.ordem}. ` : ""}
-                      {ex.exercicio_nome}
-                    </CardTitle>
-                    <CardDescription>
-                      {ex.grupo_muscular_principal ?? "Sem grupo muscular"}
-                      {ex.anotacoes ? ` · ${ex.anotacoes}` : ""}
-                    </CardDescription>
-                  </div>
-                  <div className="flex gap-2">
+            treino.execucoes.map((ex) => {
+              const restValue =
+                restSecondsByEx[ex.exercicio_id] ??
+                getRestPreference(ex.exercicio_id);
+
+              let normalCounter = 0;
+
+              return (
+                <Card key={ex.id}>
+                  <CardHeader className="pb-3 space-y-2.5">
+                    <div className="flex flex-row items-start justify-between gap-2">
+                      <div>
+                        <CardTitle className="text-base">
+                          {ex.ordem ? `${ex.ordem}. ` : ""}
+                          {ex.exercicio_nome}
+                        </CardTitle>
+                        <CardDescription>
+                          {ex.grupo_muscular_principal ?? "Sem grupo muscular"}
+                        </CardDescription>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-xs">
+                          <Timer className="h-3.5 w-3.5 text-primary" />
+                          <select
+                            value={restValue}
+                            onChange={(e) =>
+                              handleChangeRestPreference(
+                                ex.exercicio_id,
+                                Number(e.target.value)
+                              )
+                            }
+                            aria-label={`Descanso para ${ex.exercicio_nome}`}
+                            className="bg-transparent font-medium focus:outline-none cursor-pointer"
+                          >
+                            {REST_OPTIONS.map((opt) => (
+                              <option key={opt.seconds} value={opt.seconds}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          onClick={() => handleRemoveExecucao(ex.id)}
+                          aria-label="Remover exercício do treino"
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Notas por exercício */}
+                    <Input
+                      value={ex.anotacoes ?? ""}
+                      onChange={(e) =>
+                        handleExecNotasChange(ex.id, e.target.value)
+                      }
+                      onBlur={(e) =>
+                        handleExecNotasBlur(ex.id, e.target.value)
+                      }
+                      placeholder="Adicionar notas do exercício..."
+                      className="h-8 text-xs bg-muted/30"
+                    />
+                  </CardHeader>
+
+                  <CardContent className="space-y-3">
+                    {ex.series.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        Nenhuma série registrada.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b text-left text-xs text-muted-foreground">
+                              <th className="py-2 pr-2">Série</th>
+                              <th className="py-2 pr-2">Anterior</th>
+                              <th className="py-2 pr-2 text-center">kg</th>
+                              <th className="py-2 pr-2 text-center">Reps</th>
+                              <th className="py-2 text-right">Concluir</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {ex.series.map((s, idx) => {
+                              if ((s.tipo ?? "normal") === "normal") {
+                                normalCounter += 1;
+                              }
+                              const anterior = ex.series_anteriores?.[idx];
+                              return (
+                                <SerieRow
+                                  key={s.id}
+                                  serie={s}
+                                  normalIndex={normalCounter}
+                                  anterior={anterior}
+                                  onChangeValues={handleChangeSerie}
+                                  onBlurValues={handleBlurSerie}
+                                  onToggleComplete={(serie, peso, reps) =>
+                                    handleToggleComplete(
+                                      ex.id,
+                                      ex.exercicio_id,
+                                      ex.exercicio_nome,
+                                      serie,
+                                      peso,
+                                      reps
+                                    )
+                                  }
+                                  onCycleType={handleCycleType}
+                                  onApplyPrevious={handleApplyPrevious}
+                                  onDelete={handleDeleteSerie}
+                                />
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
                     <Button
                       size="sm"
-                      variant="outline"
+                      variant="secondary"
+                      className="w-full"
                       onClick={() => handleAddSerie(ex.id)}
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      Série
+                      Adicionar Série
                     </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => handleRemoveExecucao(ex.id)}
-                      aria-label="Remover exercício do treino"
-                    >
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  {ex.series.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">
-                      Nenhuma série registrada. Clique em "+ Série".
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="border-b text-left text-xs text-muted-foreground">
-                            <th className="py-2 pr-3">Série</th>
-                            <th className="py-2 pr-3">Peso (kg)</th>
-                            <th className="py-2 pr-3">Repetições</th>
-                            <th className="py-2 text-right">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {ex.series.map((s) => (
-                            <SerieRow
-                              key={s.id}
-                              serie={s}
-                              syncStatus={seriesSyncMap[s.id]}
-                              onChangeValues={handleChangeSerie}
-                              onBlurValues={handleBlurSerie}
-                              onDelete={handleDeleteSerie}
-                            />
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))
+                  </CardContent>
+                </Card>
+              );
+            })
           )}
         </TabsContent>
 
@@ -797,6 +1296,108 @@ export function TreinoDetalhePage() {
           )}
         </TabsContent>
       </Tabs>
+
+      {/* Barra Flutuante do Timer de Descanso (Hevy Rest Timer) */}
+      {restTimer && (
+        <div className="fixed bottom-4 left-4 right-4 md:left-72 md:right-8 z-40 rounded-xl border bg-card shadow-lg overflow-hidden">
+          <div className="h-1.5 w-full bg-secondary">
+            <div
+              className={`h-full transition-all duration-500 ${
+                restTimer.finished ? "bg-emerald-500" : "bg-primary"
+              }`}
+              style={{
+                width: `${
+                  restTimer.totalSeconds > 0
+                    ? Math.min(
+                        100,
+                        (restTimer.remainingSeconds / restTimer.totalSeconds) *
+                          100
+                      )
+                    : 0
+                }%`,
+              }}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div className="flex items-center gap-3">
+              <div
+                className={`flex h-9 w-9 items-center justify-center rounded-lg ${
+                  restTimer.finished
+                    ? "bg-emerald-100 text-emerald-700"
+                    : "bg-primary/15 text-primary"
+                }`}
+              >
+                <Timer className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-bold tabular-nums">
+                  {restTimer.finished
+                    ? "Descanso concluído!"
+                    : `Descanso · ${formatSeconds(restTimer.remainingSeconds)}`}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {restTimer.exercicioNome}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {!restTimer.finished && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setRestTimer((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              remainingSeconds: Math.max(
+                                0,
+                                prev.remainingSeconds - 15
+                              ),
+                              finished: prev.remainingSeconds - 15 <= 0,
+                            }
+                          : null
+                      )
+                    }
+                  >
+                    -15s
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setRestTimer((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              totalSeconds: Math.max(
+                                prev.totalSeconds,
+                                prev.remainingSeconds + 15
+                              ),
+                              remainingSeconds: prev.remainingSeconds + 15,
+                            }
+                          : null
+                      )
+                    }
+                  >
+                    +15s
+                  </Button>
+                </>
+              )}
+              <Button
+                size="sm"
+                variant="default"
+                onClick={() => setRestTimer(null)}
+              >
+                <SkipForward className="h-3.5 w-3.5" />
+                {restTimer.finished ? "Fechar" : "Pular"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Adicionar Exercício */}
       <Dialog open={addExOpen} onOpenChange={setAddExOpen}>

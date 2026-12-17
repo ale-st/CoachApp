@@ -66,9 +66,19 @@ export interface Rotina {
   itens: ModeloDeTreino[];
 }
 
+export type TipoSerie = "normal" | "warmup" | "drop" | "failure";
+
 export interface SerieExecucao {
   id: string;
   execucao_id: string;
+  numero_serie: number;
+  peso_utilizado: number | null;
+  repeticoes_realizadas: number | null;
+  concluida: boolean;
+  tipo: TipoSerie;
+}
+
+export interface SerieAnterior {
   numero_serie: number;
   peso_utilizado: number | null;
   repeticoes_realizadas: number | null;
@@ -83,6 +93,7 @@ export interface Execucao {
   ordem: number | null;
   anotacoes: string | null;
   series: SerieExecucao[];
+  series_anteriores?: SerieAnterior[];
 }
 
 export interface TreinoListItem {
