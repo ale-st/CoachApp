@@ -27,3 +27,16 @@ export async function me(req: Request, res: Response, next: NextFunction) {
     next(err);
   }
 }
+
+export async function updateMe(req: Request, res: Response, next: NextFunction) {
+  try {
+    const usuario = await authService.updateProfile(
+      req.user!.id,
+      req.body ?? {},
+      req.file
+    );
+    res.status(200).json(usuario);
+  } catch (err) {
+    next(err);
+  }
+}

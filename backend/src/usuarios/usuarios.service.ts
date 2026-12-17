@@ -2,6 +2,13 @@ import bcrypt from "bcryptjs";
 import * as usuariosRepository from "./usuarios.repository";
 import { createAppError } from "../errors/errorHandler";
 
+function normalizeFotoPerfil(val: unknown): string | null | undefined {
+  if (val === undefined) return undefined;
+  if (val === null) return null;
+  const trimmed = String(val).trim();
+  return trimmed === "" ? null : trimmed;
+}
+
 export async function listAll() {
   return usuariosRepository.findAll();
 }
@@ -18,6 +25,8 @@ export async function create(body: {
   nome?: string;
   email?: string;
   senha?: string;
+  admin?: boolean;
+  foto_perfil?: string | null;
 }) {
   const nome = body.nome?.trim();
   const email = body.email?.trim().toLowerCase();
@@ -49,19 +58,39 @@ export async function create(body: {
   }
 
   const hashedPassword = await bcrypt.hash(senha, 10);
-  return usuariosRepository.create({ nome, email, senha: hashedPassword });
+  const foto_perfil = normalizeFotoPerfil(body.foto_perfil) ?? null;
+
+  return usuariosRepository.create({
+    nome,
+    email,
+    senha: hashedPassword,
+    admin: Boolean(body.admin ?? false),
+    foto_perfil,
+  });
 }
 
 export async function update(
   id: string,
-  body: { nome?: string; email?: string; senha?: string }
+  body: {
+    nome?: string;
+    email?: string;
+    senha?: string;
+    admin?: boolean;
+    foto_perfil?: string | null;
+  }
 ) {
   const current = await usuariosRepository.findById(id);
   if (!current) {
     throw createAppError("Usuário não encontrado.", 404, "USER_NOT_FOUND");
   }
 
-  const data: { nome?: string; email?: string; senha?: string } = {};
+  const data: {
+    nome?: string;
+    email?: string;
+    senha?: string;
+    admin?: boolean;
+    foto_perfil?: string | null;
+  } = {};
 
   if (body.nome !== undefined) {
     const nome = body.nome.trim();
@@ -96,6 +125,14 @@ export async function update(
       );
     }
     data.senha = await bcrypt.hash(body.senha, 10);
+  }
+
+  if (body.admin !== undefined) {
+    data.admin = Boolean(body.admin);
+  }
+
+  if (body.foto_perfil !== undefined) {
+    data.foto_perfil = normalizeFotoPerfil(body.foto_perfil);
   }
 
   const updated = await usuariosRepository.update(id, data);
