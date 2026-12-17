@@ -1,15 +1,23 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+  AlertCircle,
   ArrowLeft,
+  Check,
   CheckCircle2,
+  Cloud,
+  CloudUpload,
+  Loader2,
   Plus,
-  Save,
   Trash2,
 } from "lucide-react";
 import * as treinosService from "@/services/treinos.service";
 import * as exerciciosService from "@/services/exercicios.service";
 import { ApiError } from "@/services/api";
+import {
+  useWorkoutAutoSync,
+  type SerieSyncStatus,
+} from "@/hooks/useWorkoutAutoSync";
 import type {
   Exercicio,
   SerieExecucao,
@@ -40,34 +48,58 @@ import { Textarea } from "@/components/ui/textarea";
 
 function SerieRow({
   serie,
-  onSave,
+  syncStatus,
+  onChangeValues,
+  onBlurValues,
   onDelete,
 }: {
   serie: SerieExecucao;
-  onSave: (serieId: string, peso: number, reps: number) => Promise<void>;
-  onDelete: (serieId: string) => Promise<void>;
+  syncStatus?: SerieSyncStatus;
+  onChangeValues: (serieId: string, peso: number, reps: number) => void;
+  onBlurValues: (serieId: string, peso: number, reps: number) => void;
+  onDelete: (serieId: string) => void;
 }) {
-  const [peso, setPeso] = useState(
+  const [pesoStr, setPesoStr] = useState(
     serie.peso_utilizado !== null ? String(serie.peso_utilizado) : "0"
   );
-  const [reps, setReps] = useState(
+  const [repsStr, setRepsStr] = useState(
     serie.repeticoes_realizadas !== null
       ? String(serie.repeticoes_realizadas)
       : "0"
   );
-  const [saving, setSaving] = useState(false);
 
-  const dirty =
-    Number(peso) !== (serie.peso_utilizado ?? 0) ||
-    Number(reps) !== (serie.repeticoes_realizadas ?? 0);
+  // Sincroniza o estado local dos inputs quando a série vem do banco/merge
+  useEffect(() => {
+    setPesoStr(
+      serie.peso_utilizado !== null ? String(serie.peso_utilizado) : "0"
+    );
+    setRepsStr(
+      serie.repeticoes_realizadas !== null
+        ? String(serie.repeticoes_realizadas)
+        : "0"
+    );
+  }, [serie.id, serie.peso_utilizado, serie.repeticoes_realizadas]);
 
-  async function handleSave() {
-    setSaving(true);
-    try {
-      await onSave(serie.id, Number(peso) || 0, Number(reps) || 0);
-    } finally {
-      setSaving(false);
-    }
+  function parseNumeric(val: string): number {
+    if (!val.trim()) return 0;
+    const n = Number(val);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
+  }
+
+  function handlePesoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const raw = e.target.value;
+    setPesoStr(raw);
+    onChangeValues(serie.id, parseNumeric(raw), parseNumeric(repsStr));
+  }
+
+  function handleRepsChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const raw = e.target.value;
+    setRepsStr(raw);
+    onChangeValues(serie.id, parseNumeric(pesoStr), parseNumeric(raw));
+  }
+
+  function handleBlur() {
+    onBlurValues(serie.id, parseNumeric(pesoStr), parseNumeric(repsStr));
   }
 
   return (
@@ -77,38 +109,53 @@ function SerieRow({
         <Input
           type="number"
           min={0}
-          value={peso}
-          onChange={(e) => setPeso(e.target.value)}
+          value={pesoStr}
+          onChange={handlePesoChange}
+          onBlur={handleBlur}
           className="h-8"
+          aria-label={`Peso série ${serie.numero_serie}`}
         />
       </td>
       <td className="py-2 pr-3 w-32">
         <Input
           type="number"
           min={0}
-          value={reps}
-          onChange={(e) => setReps(e.target.value)}
+          value={repsStr}
+          onChange={handleRepsChange}
+          onBlur={handleBlur}
           className="h-8"
+          aria-label={`Repetições série ${serie.numero_serie}`}
         />
       </td>
-      <td className="py-2 text-right space-x-1">
-        <Button
-          size="sm"
-          variant={dirty ? "default" : "outline"}
-          onClick={handleSave}
-          disabled={saving}
-        >
-          <Save className="h-3.5 w-3.5" />
-          {saving ? "..." : "Salvar"}
-        </Button>
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={() => onDelete(serie.id)}
-          aria-label="Remover série"
-        >
-          <Trash2 className="h-3.5 w-3.5 text-destructive" />
-        </Button>
+      <td className="py-2 text-right">
+        <div className="inline-flex items-center justify-end gap-2">
+          <span
+            className="inline-flex items-center justify-center w-5 h-5"
+            title={
+              syncStatus === "syncing" || syncStatus === "pending"
+                ? "Salvo localmente · enviando..."
+                : syncStatus === "error"
+                  ? "Falha ao enviar para o servidor"
+                  : "Sincronizado"
+            }
+          >
+            {syncStatus === "syncing" || syncStatus === "pending" ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+            ) : syncStatus === "error" ? (
+              <AlertCircle className="h-3.5 w-3.5 text-destructive" />
+            ) : (
+              <Check className="h-3.5 w-3.5 text-emerald-600" />
+            )}
+          </span>
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={() => onDelete(serie.id)}
+            aria-label="Remover série"
+          >
+            <Trash2 className="h-3.5 w-3.5 text-destructive" />
+          </Button>
+        </div>
       </td>
     </tr>
   );
@@ -117,13 +164,26 @@ function SerieRow({
 export function TreinoDetalhePage() {
   const { id } = useParams<{ id: string }>();
 
+  const {
+    syncState,
+    lastError,
+    seriesSyncMap,
+    mergeWithLocalDraft,
+    queueSerieUpdate,
+    queueAnotacoesUpdate,
+    createSerieOptimistic,
+    deleteSerieOptimistic,
+    flushAll,
+  } = useWorkoutAutoSync(id);
+
   const [treino, setTreino] = useState<TreinoDetalhe | null>(null);
   const [resumo, setResumo] = useState<TreinoResumo | null>(null);
   const [exercicios, setExercicios] = useState<Exercicio[]>([]);
   const [anotacoes, setAnotacoes] = useState("");
+  const [activeTab, setActiveTab] = useState("execucao");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [updatingTreino, setUpdatingTreino] = useState(false);
+  const [finishingTreino, setFinishingTreino] = useState(false);
 
   const [addExOpen, setAddExOpen] = useState(false);
   const [newExId, setNewExId] = useState("");
@@ -141,8 +201,9 @@ export function TreinoDetalhePage() {
           ? Promise.resolve(exercicios)
           : exerciciosService.listExercicios(),
       ]);
-      setTreino(tr);
-      setAnotacoes(tr.anotacoes ?? "");
+      const merged = mergeWithLocalDraft(tr);
+      setTreino(merged);
+      setAnotacoes(merged.anotacoes ?? "");
       setResumo(res);
       if (exercicios.length === 0) {
         setExercicios(exs);
@@ -162,22 +223,59 @@ export function TreinoDetalhePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  async function handleSaveNotas(concluir?: boolean) {
-    if (!treino) return;
-    setUpdatingTreino(true);
-    setError(null);
+  async function refreshResumo() {
+    if (!id) return;
     try {
-      await treinosService.updateTreino(treino.id, {
-        anotacoes: anotacoes.trim() || null,
-        ...(concluir ? { concluido: true } : {}),
-      });
-      await loadAll();
+      await flushAll();
+      const res = await treinosService.getTreinoResumo(id);
+      setResumo(res);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Erro ao atualizar treino."
+        err instanceof ApiError
+          ? err.message
+          : "Erro ao atualizar resumo do treino."
+      );
+    }
+  }
+
+  function handleTabChange(nextTab: string) {
+    setActiveTab(nextTab);
+    if (nextTab === "resumo") {
+      void refreshResumo();
+    }
+  }
+
+  function handleAnotacoesChange(value: string) {
+    setAnotacoes(value);
+    setTreino((prev) =>
+      prev ? { ...prev, anotacoes: value.trim() || null } : prev
+    );
+    queueAnotacoesUpdate(value.trim() || null, false);
+  }
+
+  function handleAnotacoesBlur() {
+    queueAnotacoesUpdate(anotacoes.trim() || null, true);
+  }
+
+  async function handleFinishTreino() {
+    if (!treino) return;
+    setFinishingTreino(true);
+    setError(null);
+    try {
+      await flushAll();
+      const updated = await treinosService.updateTreino(treino.id, {
+        anotacoes: anotacoes.trim() || null,
+        concluido: true,
+      });
+      setTreino(updated);
+      const res = await treinosService.getTreinoResumo(treino.id);
+      setResumo(res);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Erro ao finalizar treino."
       );
     } finally {
-      setUpdatingTreino(false);
+      setFinishingTreino(false);
     }
   }
 
@@ -187,15 +285,21 @@ export function TreinoDetalhePage() {
     setAddingEx(true);
     setError(null);
     try {
-      await treinosService.createExecucao({
+      const createdExec = await treinosService.createExecucao({
         treino_id: treino.id,
         exercicio_id: newExId,
         anotacoes: newExNotas.trim() || null,
-        series: [{ numero_serie: 1, peso_utilizado: 0, repeticoes_realizadas: 10 }],
+        series: [
+          { numero_serie: 1, peso_utilizado: 0, repeticoes_realizadas: 10 },
+        ],
       });
+      setTreino((prev) =>
+        prev
+          ? { ...prev, execucoes: [...prev.execucoes, createdExec] }
+          : prev
+      );
       setAddExOpen(false);
       setNewExNotas("");
-      await loadAll();
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -211,7 +315,14 @@ export function TreinoDetalhePage() {
     if (!window.confirm("Remover este exercício do treino?")) return;
     try {
       await treinosService.removeExecucao(execId);
-      await loadAll();
+      setTreino((prev) =>
+        prev
+          ? {
+              ...prev,
+              execucoes: prev.execucoes.filter((ex) => ex.id !== execId),
+            }
+          : prev
+      );
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Erro ao remover execução."
@@ -219,43 +330,109 @@ export function TreinoDetalhePage() {
     }
   }
 
-  async function handleAddSerie(execId: string) {
-    try {
-      await treinosService.addSerie(execId, {
-        peso_utilizado: 0,
-        repeticoes_realizadas: 10,
-      });
-      await loadAll();
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Erro ao adicionar série."
-      );
-    }
+  function handleAddSerie(execId: string) {
+    if (!treino) return;
+    const exec = treino.execucoes.find((item) => item.id === execId);
+    if (!exec) return;
+
+    const lastSerie = exec.series[exec.series.length - 1];
+    const nextNum =
+      exec.series.reduce(
+        (max, s) => (s.numero_serie > max ? s.numero_serie : max),
+        0
+      ) + 1;
+
+    const initialValues = {
+      peso_utilizado: lastSerie?.peso_utilizado ?? 0,
+      repeticoes_realizadas: lastSerie?.repeticoes_realizadas ?? 10,
+    };
+
+    createSerieOptimistic(
+      execId,
+      nextNum,
+      initialValues,
+      (tempSerie) => {
+        setTreino((prev) =>
+          prev
+            ? {
+                ...prev,
+                execucoes: prev.execucoes.map((ex) =>
+                  ex.id === execId
+                    ? { ...ex, series: [...ex.series, tempSerie] }
+                    : ex
+                ),
+              }
+            : prev
+        );
+      },
+      (tempId, realSerie) => {
+        setTreino((prev) =>
+          prev
+            ? {
+                ...prev,
+                execucoes: prev.execucoes.map((ex) =>
+                  ex.id === execId
+                    ? {
+                        ...ex,
+                        series: ex.series.map((s) =>
+                          s.id === tempId ? realSerie : s
+                        ),
+                      }
+                    : ex
+                ),
+              }
+            : prev
+        );
+      }
+    );
   }
 
-  async function handleSaveSerie(serieId: string, peso: number, reps: number) {
-    try {
-      await treinosService.updateSerie(serieId, {
-        peso_utilizado: peso,
-        repeticoes_realizadas: reps,
-      });
-      await loadAll();
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Erro ao salvar série."
-      );
-    }
+  function updateLocalSerie(serieId: string, peso: number, reps: number) {
+    setTreino((prev) =>
+      prev
+        ? {
+            ...prev,
+            execucoes: prev.execucoes.map((ex) => ({
+              ...ex,
+              series: ex.series.map((s) =>
+                s.id === serieId
+                  ? {
+                      ...s,
+                      peso_utilizado: peso,
+                      repeticoes_realizadas: reps,
+                    }
+                  : s
+              ),
+            })),
+          }
+        : prev
+    );
   }
 
-  async function handleDeleteSerie(serieId: string) {
-    try {
-      await treinosService.removeSerie(serieId);
-      await loadAll();
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Erro ao remover série."
+  function handleChangeSerie(serieId: string, peso: number, reps: number) {
+    updateLocalSerie(serieId, peso, reps);
+    queueSerieUpdate(serieId, peso, reps, false);
+  }
+
+  function handleBlurSerie(serieId: string, peso: number, reps: number) {
+    updateLocalSerie(serieId, peso, reps);
+    queueSerieUpdate(serieId, peso, reps, true);
+  }
+
+  function handleDeleteSerie(serieId: string) {
+    deleteSerieOptimistic(serieId, (removedId) => {
+      setTreino((prev) =>
+        prev
+          ? {
+              ...prev,
+              execucoes: prev.execucoes.map((ex) => ({
+                ...ex,
+                series: ex.series.filter((s) => s.id !== removedId),
+              })),
+            }
+          : prev
       );
-    }
+    });
   }
 
   if (loading) {
@@ -303,6 +480,34 @@ export function TreinoDetalhePage() {
             <Badge variant={treino.concluido ? "success" : "secondary"}>
               {treino.concluido ? "Concluído" : "Em andamento"}
             </Badge>
+
+            {syncState === "saving" && (
+              <Badge variant="outline" className="gap-1.5 text-muted-foreground">
+                <CloudUpload className="h-3.5 w-3.5 animate-pulse" />
+                Salvo localmente · Sincronizando...
+              </Badge>
+            )}
+            {syncState === "synced" && (
+              <Badge variant="success" className="gap-1.5">
+                <Cloud className="h-3.5 w-3.5" />
+                Sincronizado
+              </Badge>
+            )}
+            {syncState === "error" && (
+              <div className="inline-flex items-center gap-2">
+                <Badge variant="destructive" className="gap-1.5">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                  Salvo localmente · Falha ao enviar
+                </Badge>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void flushAll()}
+                >
+                  Tentar agora
+                </Button>
+              </div>
+            )}
           </div>
           <p className="text-xs text-muted-foreground">
             Iniciado em:{" "}
@@ -315,6 +520,9 @@ export function TreinoDetalhePage() {
                 ).toLocaleString("pt-BR")}`
               : ""}
           </p>
+          {lastError && (
+            <p className="text-xs text-destructive">{lastError}</p>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -323,12 +531,9 @@ export function TreinoDetalhePage() {
             Adicionar Exercício
           </Button>
           {!treino.concluido && (
-            <Button
-              onClick={() => handleSaveNotas(true)}
-              disabled={updatingTreino}
-            >
+            <Button onClick={handleFinishTreino} disabled={finishingTreino}>
               <CheckCircle2 className="h-4 w-4" />
-              Finalizar Treino
+              {finishingTreino ? "Finalizando..." : "Finalizar Treino"}
             </Button>
           )}
         </div>
@@ -340,31 +545,27 @@ export function TreinoDetalhePage() {
         </div>
       )}
 
-      {/* Anotações */}
+      {/* Anotações (auto-save) */}
       <Card>
-        <CardContent className="pt-5 flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
-          <div className="flex-1 space-y-1.5">
+        <CardContent className="pt-5 space-y-1.5">
+          <div className="flex items-center justify-between">
             <Label htmlFor="treino-anotacoes">Anotações do Treino</Label>
-            <Textarea
-              id="treino-anotacoes"
-              value={anotacoes}
-              onChange={(e) => setAnotacoes(e.target.value)}
-              placeholder="Como foi o treino, sensação de fadiga, ajustes para a próxima sessão..."
-              className="min-h-[60px]"
-            />
+            <span className="text-xs text-muted-foreground">
+              Salvamento automático
+            </span>
           </div>
-          <Button
-            variant="secondary"
-            onClick={() => handleSaveNotas(false)}
-            disabled={updatingTreino}
-          >
-            <Save className="h-4 w-4" />
-            Salvar Anotações
-          </Button>
+          <Textarea
+            id="treino-anotacoes"
+            value={anotacoes}
+            onChange={(e) => handleAnotacoesChange(e.target.value)}
+            onBlur={handleAnotacoesBlur}
+            placeholder="Como foi o treino, sensação de fadiga, ajustes para a próxima sessão..."
+            className="min-h-[60px]"
+          />
         </CardContent>
       </Card>
 
-      <Tabs defaultValue="execucao">
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
         <TabsList>
           <TabsTrigger value="execucao">
             Execução ({treino.execucoes.length} exercício(s))
@@ -431,7 +632,7 @@ export function TreinoDetalhePage() {
                             <th className="py-2 pr-3">Série</th>
                             <th className="py-2 pr-3">Peso (kg)</th>
                             <th className="py-2 pr-3">Repetições</th>
-                            <th className="py-2 text-right">Ações</th>
+                            <th className="py-2 text-right">Status</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -439,7 +640,9 @@ export function TreinoDetalhePage() {
                             <SerieRow
                               key={s.id}
                               serie={s}
-                              onSave={handleSaveSerie}
+                              syncStatus={seriesSyncMap[s.id]}
+                              onChangeValues={handleChangeSerie}
+                              onBlurValues={handleBlurSerie}
                               onDelete={handleDeleteSerie}
                             />
                           ))}
