@@ -64,7 +64,7 @@ export function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-sm text-muted-foreground">
-            Resumo de performance, volume de carga e recordes pessoais calculados pela API.
+            Resumo de performance, volume de carga e recordes pessoais.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
