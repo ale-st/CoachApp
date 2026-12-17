@@ -9,7 +9,9 @@ CREATE TABLE IF NOT EXISTS usuarios (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     nome TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
-    senha TEXT NOT NULL
+    senha TEXT NOT NULL,
+    admin BOOLEAN NOT NULL DEFAULT FALSE,
+    foto_perfil TEXT
 );
 
 CREATE TABLE IF NOT EXISTS grupos_musculares (

@@ -7,6 +7,7 @@ export interface AuthUserPayload {
   id: string;
   email: string;
   nome: string;
+  admin: boolean;
 }
 
 declare global {
@@ -40,11 +41,29 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
       id: decoded.id,
       email: decoded.email,
       nome: decoded.nome,
+      admin: Boolean(decoded.admin),
     };
     return next();
   } catch {
     return next(
-      createAppError("Token de autenticação inválido ou expirado.", 401, "UNAUTHORIZED")
+      createAppError(
+        "Token de autenticação inválido ou expirado.",
+        401,
+        "UNAUTHORIZED"
+      )
     );
   }
+}
+
+export function adminMiddleware(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  if (!req.user?.admin) {
+    return next(
+      createAppError("Acesso restrito a administradores.", 403, "FORBIDDEN")
+    );
+  }
+  return next();
 }

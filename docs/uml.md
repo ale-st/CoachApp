@@ -23,6 +23,8 @@ classDiagram
         +String nome
         +String email
         +String senha
+        +Boolean admin
+        +String foto_perfil
     }
 
     class GrupoMuscular {

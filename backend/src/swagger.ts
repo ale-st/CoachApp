@@ -48,6 +48,8 @@ export const swaggerDocument = {
           id: { type: "string", format: "uuid" },
           nome: { type: "string" },
           email: { type: "string", format: "email" },
+          admin: { type: "boolean" },
+          foto_perfil: { type: "string", nullable: true },
         },
       },
       AuthResponse: {
@@ -238,6 +240,47 @@ export const swaggerDocument = {
           },
         },
       },
+      put: {
+        tags: ["Auth"],
+        summary: "Atualizar perfil do usuário autenticado (nome, email, senha e foto_perfil)",
+        security: authSecurity,
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  nome: { type: "string" },
+                  email: { type: "string", format: "email" },
+                  senha: { type: "string" },
+                  foto_perfil: { type: "string", nullable: true },
+                },
+              },
+            },
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                properties: {
+                  nome: { type: "string" },
+                  email: { type: "string", format: "email" },
+                  senha: { type: "string" },
+                  foto_perfil: { type: "string", format: "binary" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Perfil atualizado",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Usuario" },
+              },
+            },
+          },
+        },
+      },
     },
     "/api/grupos-musculares": {
       get: {
@@ -419,13 +462,16 @@ export const swaggerDocument = {
     "/api/usuarios": {
       get: {
         tags: ["Usuários"],
-        summary: "Listar usuários",
+        summary: "Listar usuários (restrito a administradores)",
         security: authSecurity,
-        responses: { "200": { description: "Lista de usuários" } },
+        responses: {
+          "200": { description: "Lista de usuários" },
+          "403": { description: "Acesso restrito a administradores" },
+        },
       },
       post: {
         tags: ["Usuários"],
-        summary: "Criar usuário",
+        summary: "Criar usuário (restrito a administradores)",
         security: authSecurity,
         requestBody: {
           required: true,
@@ -438,25 +484,33 @@ export const swaggerDocument = {
                   nome: { type: "string" },
                   email: { type: "string", format: "email" },
                   senha: { type: "string" },
+                  admin: { type: "boolean" },
+                  foto_perfil: { type: "string", nullable: true },
                 },
               },
             },
           },
         },
-        responses: { "201": { description: "Usuário criado" } },
+        responses: {
+          "201": { description: "Usuário criado" },
+          "403": { description: "Acesso restrito a administradores" },
+        },
       },
     },
     "/api/usuarios/{id}": {
       get: {
         tags: ["Usuários"],
-        summary: "Buscar usuário por ID",
+        summary: "Buscar usuário por ID (restrito a administradores)",
         security: authSecurity,
         parameters: [idParam],
-        responses: { "200": { description: "Usuário encontrado" } },
+        responses: {
+          "200": { description: "Usuário encontrado" },
+          "403": { description: "Acesso restrito a administradores" },
+        },
       },
       put: {
         tags: ["Usuários"],
-        summary: "Atualizar usuário",
+        summary: "Atualizar usuário (restrito a administradores)",
         security: authSecurity,
         parameters: [idParam],
         requestBody: {
@@ -468,19 +522,27 @@ export const swaggerDocument = {
                   nome: { type: "string" },
                   email: { type: "string", format: "email" },
                   senha: { type: "string" },
+                  admin: { type: "boolean" },
+                  foto_perfil: { type: "string", nullable: true },
                 },
               },
             },
           },
         },
-        responses: { "200": { description: "Usuário atualizado" } },
+        responses: {
+          "200": { description: "Usuário atualizado" },
+          "403": { description: "Acesso restrito a administradores" },
+        },
       },
       delete: {
         tags: ["Usuários"],
-        summary: "Excluir usuário",
+        summary: "Excluir usuário (restrito a administradores)",
         security: authSecurity,
         parameters: [idParam],
-        responses: { "204": { description: "Usuário excluído" } },
+        responses: {
+          "204": { description: "Usuário excluído" },
+          "403": { description: "Acesso restrito a administradores" },
+        },
       },
     },
     "/api/rotinas": {
