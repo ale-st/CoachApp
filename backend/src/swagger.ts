@@ -325,7 +325,7 @@ export const swaggerDocument = {
       },
       post: {
         tags: ["Exercícios"],
-        summary: "Criar exercício (JSON ou multipart/form-data com imagem)",
+        summary: "Criar exercício (restrito a administradores; JSON ou multipart/form-data com imagem)",
         security: authSecurity,
         requestBody: {
           required: true,
@@ -364,7 +364,10 @@ export const swaggerDocument = {
             },
           },
         },
-        responses: { "201": { description: "Exercício criado" } },
+        responses: {
+          "201": { description: "Exercício criado" },
+          "403": { description: "Acesso restrito a administradores" },
+        },
       },
     },
     "/api/exercicios/{id}": {
@@ -376,7 +379,7 @@ export const swaggerDocument = {
       },
       put: {
         tags: ["Exercícios"],
-        summary: "Atualizar exercício",
+        summary: "Atualizar exercício (restrito a administradores)",
         security: authSecurity,
         parameters: [idParam],
         requestBody: {
@@ -413,20 +416,26 @@ export const swaggerDocument = {
             },
           },
         },
-        responses: { "200": { description: "Exercício atualizado" } },
+        responses: {
+          "200": { description: "Exercício atualizado" },
+          "403": { description: "Acesso restrito a administradores" },
+        },
       },
       delete: {
         tags: ["Exercícios"],
-        summary: "Excluir exercício",
+        summary: "Excluir exercício (restrito a administradores)",
         security: authSecurity,
         parameters: [idParam],
-        responses: { "204": { description: "Exercício excluído" } },
+        responses: {
+          "204": { description: "Exercício excluído" },
+          "403": { description: "Acesso restrito a administradores" },
+        },
       },
     },
     "/api/exercicios/{id}/imagem": {
       post: {
         tags: ["Exercícios"],
-        summary: "Upload de imagem do exercício",
+        summary: "Upload de imagem do exercício (restrito a administradores)",
         security: authSecurity,
         parameters: [idParam],
         requestBody: {
@@ -443,7 +452,10 @@ export const swaggerDocument = {
             },
           },
         },
-        responses: { "200": { description: "Imagem salva" } },
+        responses: {
+          "200": { description: "Imagem salva" },
+          "403": { description: "Acesso restrito a administradores" },
+        },
       },
       get: {
         tags: ["Exercícios"],
@@ -453,10 +465,13 @@ export const swaggerDocument = {
       },
       delete: {
         tags: ["Exercícios"],
-        summary: "Remover imagem do exercício",
+        summary: "Remover imagem do exercício (restrito a administradores)",
         security: authSecurity,
         parameters: [idParam],
-        responses: { "204": { description: "Imagem removida" } },
+        responses: {
+          "204": { description: "Imagem removida" },
+          "403": { description: "Acesso restrito a administradores" },
+        },
       },
     },
     "/api/usuarios": {
