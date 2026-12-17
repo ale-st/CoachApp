@@ -3,6 +3,7 @@ import {
   AdminRoute,
   AuthProvider,
   ProtectedRoute,
+  UserOnlyRoute,
 } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { LoginPage } from "@/pages/LoginPage";
@@ -33,7 +34,9 @@ export function App() {
             path="/"
             element={
               <ProtectedLayout>
-                <DashboardPage />
+                <UserOnlyRoute>
+                  <DashboardPage />
+                </UserOnlyRoute>
               </ProtectedLayout>
             }
           />
@@ -49,7 +52,9 @@ export function App() {
             path="/rotinas"
             element={
               <ProtectedLayout>
-                <RotinasPage />
+                <UserOnlyRoute>
+                  <RotinasPage />
+                </UserOnlyRoute>
               </ProtectedLayout>
             }
           />
@@ -57,7 +62,9 @@ export function App() {
             path="/rotinas/:id"
             element={
               <ProtectedLayout>
-                <RotinaDetalhePage />
+                <UserOnlyRoute>
+                  <RotinaDetalhePage />
+                </UserOnlyRoute>
               </ProtectedLayout>
             }
           />
@@ -65,7 +72,9 @@ export function App() {
             path="/treinos"
             element={
               <ProtectedLayout>
-                <TreinosPage />
+                <UserOnlyRoute>
+                  <TreinosPage />
+                </UserOnlyRoute>
               </ProtectedLayout>
             }
           />
@@ -73,7 +82,9 @@ export function App() {
             path="/treinos/:id"
             element={
               <ProtectedLayout>
-                <TreinoDetalhePage />
+                <UserOnlyRoute>
+                  <TreinoDetalhePage />
+                </UserOnlyRoute>
               </ProtectedLayout>
             }
           />
@@ -81,7 +92,9 @@ export function App() {
             path="/perfil"
             element={
               <ProtectedLayout>
-                <PerfilPage />
+                <UserOnlyRoute>
+                  <PerfilPage />
+                </UserOnlyRoute>
               </ProtectedLayout>
             }
           />

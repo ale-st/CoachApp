@@ -17,11 +17,17 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
-const BASE_NAV_ITEMS = [
+const ADMIN_NAV_ITEMS = [
+  { to: "/exercicios", label: "Exercícios", icon: Dumbbell, end: false },
+  { to: "/usuarios", label: "Usuários", icon: Users, end: false },
+];
+
+const USER_NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/exercicios", label: "Exercícios", icon: Dumbbell, end: false },
   { to: "/rotinas", label: "Rotinas", icon: ClipboardList, end: false },
   { to: "/treinos", label: "Treinos", icon: Activity, end: false },
+  { to: "/perfil", label: "Perfil", icon: User, end: false },
 ];
 
 function getInitials(nome?: string): string {
@@ -36,12 +42,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const navItems = [
-    ...BASE_NAV_ITEMS,
-    user?.admin
-      ? { to: "/usuarios", label: "Usuários", icon: Users, end: false }
-      : { to: "/perfil", label: "Perfil", icon: User, end: false },
-  ];
+  const navItems = user?.admin ? ADMIN_NAV_ITEMS : USER_NAV_ITEMS;
 
   function handleLogout() {
     logout();

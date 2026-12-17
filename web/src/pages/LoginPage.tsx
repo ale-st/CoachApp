@@ -31,7 +31,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (user) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={user.admin ? "/exercicios" : "/"} replace />;
   }
 
   async function handleLogin(e: React.FormEvent) {

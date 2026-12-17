@@ -131,3 +131,13 @@ export function AdminRoute({ children }: { children: React.ReactNode }) {
 
   return <>{children}</>;
 }
+
+export function UserOnlyRoute({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+
+  if (user?.admin) {
+    return <Navigate to="/exercicios" replace />;
+  }
+
+  return <>{children}</>;
+}
