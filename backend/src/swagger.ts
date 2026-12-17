@@ -344,6 +344,11 @@ export const swaggerDocument = {
                     type: "array",
                     items: { type: "integer" },
                   },
+                  imagem_externa_url: {
+                    type: "string",
+                    nullable: true,
+                    description: "URL de imagem da biblioteca externa (free-exercise-db) a ser baixada e salva no banco",
+                  },
                 },
               },
             },
@@ -358,6 +363,7 @@ export const swaggerDocument = {
                   cardio: { type: "boolean" },
                   equipamento: { type: "string" },
                   musculos_secundarios_ids: { type: "string" },
+                  imagem_externa_url: { type: "string" },
                   imagem: { type: "string", format: "binary" },
                 },
               },
@@ -366,6 +372,21 @@ export const swaggerDocument = {
         },
         responses: {
           "201": { description: "Exercício criado" },
+          "403": { description: "Acesso restrito a administradores" },
+        },
+      },
+    },
+    "/api/exercicios/externos": {
+      get: {
+        tags: ["Exercícios"],
+        summary: "Buscar fotos de exercícios na biblioteca open-source free-exercise-db (restrito a administradores)",
+        security: authSecurity,
+        parameters: [
+          { name: "search", in: "query", schema: { type: "string" } },
+          { name: "limit", in: "query", schema: { type: "integer" } },
+        ],
+        responses: {
+          "200": { description: "Lista de exercícios externos com URLs de imagens" },
           "403": { description: "Acesso restrito a administradores" },
         },
       },
@@ -397,6 +418,7 @@ export const swaggerDocument = {
                     type: "array",
                     items: { type: "integer" },
                   },
+                  imagem_externa_url: { type: "string", nullable: true },
                 },
               },
             },
@@ -410,6 +432,7 @@ export const swaggerDocument = {
                   cardio: { type: "boolean" },
                   equipamento: { type: "string" },
                   musculos_secundarios_ids: { type: "string" },
+                  imagem_externa_url: { type: "string" },
                   imagem: { type: "string", format: "binary" },
                 },
               },

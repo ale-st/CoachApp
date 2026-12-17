@@ -1,4 +1,5 @@
 import * as exerciciosRepository from "./exercicios.repository";
+import { downloadExternalImage } from "./exerciciosExternos.service";
 import { createAppError } from "../errors/errorHandler";
 
 function parseBoolean(val: unknown): boolean | undefined {
@@ -104,6 +105,19 @@ export async function create(
   const musculos_secundarios_ids =
     parseSecondaryIds(body.musculos_secundarios_ids) ?? [];
 
+  let imagem_dados: Buffer | null = file ? file.buffer : null;
+  let imagem_mime: string | null = file ? file.mimetype : null;
+
+  if (
+    !imagem_dados &&
+    typeof body.imagem_externa_url === "string" &&
+    body.imagem_externa_url.trim() !== ""
+  ) {
+    const downloaded = await downloadExternalImage(body.imagem_externa_url);
+    imagem_dados = downloaded.buffer;
+    imagem_mime = downloaded.mime;
+  }
+
   return exerciciosRepository.create({
     nome,
     descricao,
@@ -111,8 +125,8 @@ export async function create(
     cardio,
     equipamento,
     musculos_secundarios_ids,
-    imagem_dados: file ? file.buffer : null,
-    imagem_mime: file ? file.mimetype : null,
+    imagem_dados,
+    imagem_mime,
   });
 }
 
@@ -160,6 +174,13 @@ export async function update(
   if (file) {
     data.imagem_dados = file.buffer;
     data.imagem_mime = file.mimetype;
+  } else if (
+    typeof body.imagem_externa_url === "string" &&
+    body.imagem_externa_url.trim() !== ""
+  ) {
+    const downloaded = await downloadExternalImage(body.imagem_externa_url);
+    data.imagem_dados = downloaded.buffer;
+    data.imagem_mime = downloaded.mime;
   }
 
   const updated = await exerciciosRepository.update(id, data);
