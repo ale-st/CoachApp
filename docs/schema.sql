@@ -77,5 +77,7 @@ CREATE TABLE IF NOT EXISTS series_execucao (
     execucao_id UUID REFERENCES execucao(id) ON DELETE CASCADE,
     numero_serie INTEGER NOT NULL,
     peso_utilizado INTEGER,
-    repeticoes_realizadas INTEGER
+    repeticoes_realizadas INTEGER,
+    concluida BOOLEAN NOT NULL DEFAULT FALSE,
+    tipo TEXT NOT NULL DEFAULT 'normal'
 );

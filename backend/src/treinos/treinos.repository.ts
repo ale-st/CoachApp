@@ -6,6 +6,14 @@ export interface SerieExecucaoRow {
   numero_serie: number;
   peso_utilizado: number | null;
   repeticoes_realizadas: number | null;
+  concluida: boolean;
+  tipo: "normal" | "warmup" | "drop" | "failure";
+}
+
+export interface SerieAnteriorRow {
+  numero_serie: number;
+  peso_utilizado: number | null;
+  repeticoes_realizadas: number | null;
 }
 
 export interface ExecucaoDetalheRow {
@@ -17,6 +25,7 @@ export interface ExecucaoDetalheRow {
   ordem: number | null;
   anotacoes: string | null;
   series: SerieExecucaoRow[];
+  series_anteriores?: SerieAnteriorRow[];
 }
 
 export interface TreinoListItem {
@@ -86,6 +95,58 @@ export async function findAllByUser(usuarioId: string): Promise<TreinoListItem[]
   return result.rows;
 }
 
+export async function findPreviousSetsByExercises(
+  usuarioId: string,
+  currentTreinoId: string,
+  exercicioIds: string[]
+): Promise<Record<string, SerieAnteriorRow[]>> {
+  if (exercicioIds.length === 0) return {};
+
+  const uniqueIds = Array.from(new Set(exercicioIds));
+  const res = await pool.query<{
+    exercicio_id: string;
+    series: SerieAnteriorRow[];
+  }>(
+    `
+    WITH latest_exec AS (
+      SELECT DISTINCT ON (ex.exercicio_id)
+        ex.id AS execucao_id,
+        ex.exercicio_id
+      FROM execucao ex
+      JOIN treinos t ON t.id = ex.treino_id
+      WHERE t.usuario_id = $1
+        AND t.id <> $2
+        AND COALESCE(t.concluido, FALSE) = TRUE
+        AND ex.exercicio_id = ANY($3::uuid[])
+      ORDER BY ex.exercicio_id, COALESCE(t.concluido_em, t.iniciado_em) DESC NULLS LAST, t.id DESC
+    )
+    SELECT
+      le.exercicio_id,
+      COALESCE(
+        json_agg(
+          json_build_object(
+            'numero_serie', s.numero_serie,
+            'peso_utilizado', s.peso_utilizado,
+            'repeticoes_realizadas', s.repeticoes_realizadas
+          )
+          ORDER BY s.numero_serie ASC
+        ) FILTER (WHERE s.id IS NOT NULL),
+        '[]'
+      ) AS series
+    FROM latest_exec le
+    LEFT JOIN series_execucao s ON s.execucao_id = le.execucao_id
+    GROUP BY le.exercicio_id
+    `,
+    [usuarioId, currentTreinoId, uniqueIds]
+  );
+
+  const map: Record<string, SerieAnteriorRow[]> = {};
+  for (const row of res.rows) {
+    map[row.exercicio_id] = row.series;
+  }
+  return map;
+}
+
 export async function findByIdAndUser(
   id: string,
   usuarioId: string
@@ -128,7 +189,9 @@ export async function findByIdAndUser(
             'execucao_id', s.execucao_id,
             'numero_serie', s.numero_serie,
             'peso_utilizado', s.peso_utilizado,
-            'repeticoes_realizadas', s.repeticoes_realizadas
+            'repeticoes_realizadas', s.repeticoes_realizadas,
+            'concluida', COALESCE(s.concluida, FALSE),
+            'tipo', COALESCE(s.tipo, 'normal')
           )
           ORDER BY s.numero_serie ASC
         ) FILTER (WHERE s.id IS NOT NULL),
@@ -145,9 +208,18 @@ export async function findByIdAndUser(
     [id]
   );
 
+  const prevMap = await findPreviousSetsByExercises(
+    usuarioId,
+    id,
+    execRes.rows.map((row) => row.exercicio_id)
+  );
+
   return {
     ...treino,
-    execucoes: execRes.rows,
+    execucoes: execRes.rows.map((row) => ({
+      ...row,
+      series_anteriores: prevMap[row.exercicio_id] ?? [],
+    })),
   };
 }
 
@@ -234,9 +306,9 @@ export async function create(data: {
           await client.query(
             `
             INSERT INTO series_execucao (
-              execucao_id, numero_serie, peso_utilizado, repeticoes_realizadas
+              execucao_id, numero_serie, peso_utilizado, repeticoes_realizadas, concluida, tipo
             )
-            VALUES ($1, $2, $3, $4)
+            VALUES ($1, $2, $3, $4, FALSE, 'normal')
             `,
             [
               execId,

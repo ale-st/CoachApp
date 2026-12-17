@@ -1,6 +1,31 @@
 import * as execucoesRepository from "./execucoes.repository";
 import { createAppError } from "../errors/errorHandler";
 
+const VALID_TIPOS = new Set<execucoesRepository.TipoSerie>([
+  "normal",
+  "warmup",
+  "drop",
+  "failure",
+]);
+
+function parseTipoSerie(
+  value: unknown,
+  defaultTipo: execucoesRepository.TipoSerie = "normal"
+): execucoesRepository.TipoSerie {
+  if (value === undefined || value === null || value === "") {
+    return defaultTipo;
+  }
+  const str = String(value).trim().toLowerCase() as execucoesRepository.TipoSerie;
+  if (!VALID_TIPOS.has(str)) {
+    throw createAppError(
+      "tipo deve ser 'normal', 'warmup', 'drop' ou 'failure'.",
+      400,
+      "VALIDATION_ERROR"
+    );
+  }
+  return str;
+}
+
 function parseNonNegativeInt(value: unknown, field: string): number | null {
   if (value === undefined || value === null || value === "") return null;
   const num = Number(value);
@@ -47,7 +72,15 @@ function parseSeriesArray(
       obj.repeticoes_realizadas,
       "repeticoes_realizadas"
     );
-    return { numero_serie, peso_utilizado, repeticoes_realizadas };
+    const concluida = Boolean(obj.concluida ?? false);
+    const tipo = parseTipoSerie(obj.tipo, "normal");
+    return {
+      numero_serie,
+      peso_utilizado,
+      repeticoes_realizadas,
+      concluida,
+      tipo,
+    };
   });
 }
 
@@ -175,11 +208,15 @@ export async function addSerie(
     body.repeticoes_realizadas,
     "repeticoes_realizadas"
   );
+  const concluida = Boolean(body.concluida ?? false);
+  const tipo = parseTipoSerie(body.tipo, "normal");
 
   return execucoesRepository.addSerie(execucaoId, {
     numero_serie,
     peso_utilizado,
     repeticoes_realizadas,
+    concluida,
+    tipo,
   });
 }
 
@@ -204,6 +241,12 @@ export async function updateSerie(
       body.repeticoes_realizadas,
       "repeticoes_realizadas"
     );
+  }
+  if (body.concluida !== undefined) {
+    data.concluida = Boolean(body.concluida);
+  }
+  if (body.tipo !== undefined) {
+    data.tipo = parseTipoSerie(body.tipo, "normal");
   }
 
   const updated = await execucoesRepository.updateSerie(serieId, usuarioId, data);
