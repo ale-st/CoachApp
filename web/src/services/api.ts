@@ -1,7 +1,8 @@
 import type { ApiErrorResponse } from "@/types/api";
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_URL ?? "http://localhost:3000";
+  import.meta.env.VITE_API_URL ??
+  (import.meta.env.PROD ? "" : "http://localhost:3000");
 
 const TOKEN_STORAGE_KEY = "coachapp_token";
 
