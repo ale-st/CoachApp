@@ -1,5 +1,26 @@
 import { Request, Response, NextFunction } from "express";
 import * as exerciciosService from "./exercicios.service";
+import * as exerciciosExternosService from "./exerciciosExternos.service";
+
+export async function searchExternal(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const search =
+      typeof req.query.search === "string" ? req.query.search : "";
+    const limit =
+      typeof req.query.limit === "string" ? Number(req.query.limit) : 12;
+    const results = await exerciciosExternosService.searchExternalExercises(
+      search,
+      Number.isFinite(limit) ? limit : 12
+    );
+    res.json(results);
+  } catch (err) {
+    next(err);
+  }
+}
 
 export async function getAll(req: Request, res: Response, next: NextFunction) {
   try {

@@ -5,6 +5,12 @@ import { upload } from "../middlewares/upload.middleware";
 
 const router = Router();
 
+router.get(
+  "/api/exercicios/externos",
+  authMiddleware,
+  adminMiddleware,
+  exerciciosController.searchExternal
+);
 router.get("/api/exercicios", exerciciosController.getAll);
 router.get("/api/exercicios/:id", exerciciosController.getById);
 router.post(
