@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import * as exerciciosService from "@/services/exercicios.service";
+import { useAuth } from "@/contexts/AuthContext";
 import { ApiError, getAssetUrl } from "@/services/api";
 import type { Exercicio, GrupoMuscular } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +34,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 export function ExerciciosPage() {
+  const { user } = useAuth();
+  const isAdmin = Boolean(user?.admin);
+
   const [exercicios, setExercicios] = useState<Exercicio[]>([]);
   const [grupos, setGrupos] = useState<GrupoMuscular[]>([]);
   const [search, setSearch] = useState("");
@@ -211,10 +215,12 @@ export function ExerciciosPage() {
             Biblioteca de exercícios, grupos musculares e demonstração por imagem.
           </p>
         </div>
-        <Button onClick={openCreateDialog}>
-          <Plus className="h-4 w-4" />
-          Novo Exercício
-        </Button>
+        {isAdmin && (
+          <Button onClick={openCreateDialog}>
+            <Plus className="h-4 w-4" />
+            Novo Exercício
+          </Button>
+        )}
       </div>
 
       {/* Filtros */}
@@ -321,33 +327,36 @@ export function ExerciciosPage() {
                   )}
                 </CardContent>
 
-                <CardFooter className="gap-2 border-t pt-3">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => openEditDialog(ex)}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Editar
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() => handleDelete(ex)}
-                    aria-label={`Excluir ${ex.nome}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </CardFooter>
+                {isAdmin && (
+                  <CardFooter className="gap-2 border-t pt-3">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => openEditDialog(ex)}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Editar
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => handleDelete(ex)}
+                      aria-label={`Excluir ${ex.nome}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </CardFooter>
+                )}
               </Card>
             );
           })}
         </div>
       )}
 
-      {/* Modal Criar / Editar */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      {/* Modal Criar / Editar (apenas admin) */}
+      {isAdmin && (
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
@@ -526,6 +535,7 @@ export function ExerciciosPage() {
           </form>
         </DialogContent>
       </Dialog>
+      )}
     </div>
   );
 }
