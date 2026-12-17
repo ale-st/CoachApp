@@ -1,9 +1,13 @@
 import { pool } from "../db";
 
+export type TipoSerie = "normal" | "warmup" | "drop" | "failure";
+
 export interface SerieInput {
   numero_serie: number;
   peso_utilizado: number | null;
   repeticoes_realizadas: number | null;
+  concluida?: boolean;
+  tipo?: TipoSerie;
 }
 
 export interface SerieRecord {
@@ -12,6 +16,8 @@ export interface SerieRecord {
   numero_serie: number;
   peso_utilizado: number | null;
   repeticoes_realizadas: number | null;
+  concluida: boolean;
+  tipo: TipoSerie;
 }
 
 export interface ExecucaoRecord {
@@ -41,7 +47,9 @@ const BASE_SELECT = `
           'execucao_id', s.execucao_id,
           'numero_serie', s.numero_serie,
           'peso_utilizado', s.peso_utilizado,
-          'repeticoes_realizadas', s.repeticoes_realizadas
+          'repeticoes_realizadas', s.repeticoes_realizadas,
+          'concluida', COALESCE(s.concluida, FALSE),
+          'tipo', COALESCE(s.tipo, 'normal')
         )
         ORDER BY s.numero_serie ASC
       ) FILTER (WHERE s.id IS NOT NULL),
@@ -53,6 +61,9 @@ const BASE_SELECT = `
   LEFT JOIN grupos_musculares gm ON gm.id = e.grupo_muscular_id
   LEFT JOIN series_execucao s ON s.execucao_id = ex.id
 `;
+
+const SERIE_RETURN_COLS =
+  "id, execucao_id, numero_serie, peso_utilizado, repeticoes_realizadas, COALESCE(concluida, FALSE) AS concluida, COALESCE(tipo, 'normal') AS tipo";
 
 export async function findAllByUser(
   usuarioId: string,
@@ -146,11 +157,18 @@ export async function create(
       await client.query(
         `
         INSERT INTO series_execucao (
-          execucao_id, numero_serie, peso_utilizado, repeticoes_realizadas
+          execucao_id, numero_serie, peso_utilizado, repeticoes_realizadas, concluida, tipo
         )
-        VALUES ($1, $2, $3, $4)
+        VALUES ($1, $2, $3, $4, $5, $6)
         `,
-        [execId, s.numero_serie, s.peso_utilizado, s.repeticoes_realizadas]
+        [
+          execId,
+          s.numero_serie,
+          s.peso_utilizado,
+          s.repeticoes_realizadas,
+          Boolean(s.concluida ?? false),
+          s.tipo ?? "normal",
+        ]
       );
     }
 
@@ -220,11 +238,18 @@ export async function update(
         await client.query(
           `
           INSERT INTO series_execucao (
-            execucao_id, numero_serie, peso_utilizado, repeticoes_realizadas
+            execucao_id, numero_serie, peso_utilizado, repeticoes_realizadas, concluida, tipo
           )
-          VALUES ($1, $2, $3, $4)
+          VALUES ($1, $2, $3, $4, $5, $6)
           `,
-          [id, s.numero_serie, s.peso_utilizado, s.repeticoes_realizadas]
+          [
+            id,
+            s.numero_serie,
+            s.peso_utilizado,
+            s.repeticoes_realizadas,
+            Boolean(s.concluida ?? false),
+            s.tipo ?? "normal",
+          ]
         );
       }
     }
@@ -268,12 +293,19 @@ export async function addSerie(
   const res = await pool.query<SerieRecord>(
     `
     INSERT INTO series_execucao (
-      execucao_id, numero_serie, peso_utilizado, repeticoes_realizadas
+      execucao_id, numero_serie, peso_utilizado, repeticoes_realizadas, concluida, tipo
     )
-    VALUES ($1, $2, $3, $4)
-    RETURNING id, execucao_id, numero_serie, peso_utilizado, repeticoes_realizadas
+    VALUES ($1, $2, $3, $4, $5, $6)
+    RETURNING ${SERIE_RETURN_COLS}
     `,
-    [execucaoId, data.numero_serie, data.peso_utilizado, data.repeticoes_realizadas]
+    [
+      execucaoId,
+      data.numero_serie,
+      data.peso_utilizado,
+      data.repeticoes_realizadas,
+      Boolean(data.concluida ?? false),
+      data.tipo ?? "normal",
+    ]
   );
   return res.rows[0];
 }
@@ -285,6 +317,8 @@ export async function updateSerie(
     numero_serie?: number;
     peso_utilizado?: number | null;
     repeticoes_realizadas?: number | null;
+    concluida?: boolean;
+    tipo?: TipoSerie;
   }
 ): Promise<SerieRecord | null> {
   const sets: string[] = [];
@@ -302,11 +336,20 @@ export async function updateSerie(
     params.push(data.repeticoes_realizadas);
     sets.push(`repeticoes_realizadas = $${params.length}`);
   }
+  if (data.concluida !== undefined) {
+    params.push(data.concluida);
+    sets.push(`concluida = $${params.length}`);
+  }
+  if (data.tipo !== undefined) {
+    params.push(data.tipo);
+    sets.push(`tipo = $${params.length}`);
+  }
 
   if (sets.length === 0) {
     const cur = await pool.query<SerieRecord>(
       `
-      SELECT s.id, s.execucao_id, s.numero_serie, s.peso_utilizado, s.repeticoes_realizadas
+      SELECT s.id, s.execucao_id, s.numero_serie, s.peso_utilizado, s.repeticoes_realizadas,
+             COALESCE(s.concluida, FALSE) AS concluida, COALESCE(s.tipo, 'normal') AS tipo
       FROM series_execucao s
       JOIN execucao ex ON ex.id = s.execucao_id
       JOIN treinos t ON t.id = ex.treino_id
@@ -327,7 +370,8 @@ export async function updateSerie(
       AND ex.treino_id = t.id
       AND s.id = $${params.length - 1}
       AND t.usuario_id = $${params.length}
-    RETURNING s.id, s.execucao_id, s.numero_serie, s.peso_utilizado, s.repeticoes_realizadas
+    RETURNING s.id, s.execucao_id, s.numero_serie, s.peso_utilizado, s.repeticoes_realizadas,
+              COALESCE(s.concluida, FALSE) AS concluida, COALESCE(s.tipo, 'normal') AS tipo
     `,
     params
   );

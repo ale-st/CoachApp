@@ -121,6 +121,11 @@ export const swaggerDocument = {
           numero_serie: { type: "integer" },
           peso_utilizado: { type: "integer", nullable: true },
           repeticoes_realizadas: { type: "integer", nullable: true },
+          concluida: { type: "boolean" },
+          tipo: {
+            type: "string",
+            enum: ["normal", "warmup", "drop", "failure"],
+          },
         },
       },
       Execucao: {
@@ -927,6 +932,11 @@ export const swaggerDocument = {
                   numero_serie: { type: "integer" },
                   peso_utilizado: { type: "integer" },
                   repeticoes_realizadas: { type: "integer" },
+                  concluida: { type: "boolean" },
+                  tipo: {
+                    type: "string",
+                    enum: ["normal", "warmup", "drop", "failure"],
+                  },
                 },
               },
             },
@@ -950,6 +960,11 @@ export const swaggerDocument = {
                   numero_serie: { type: "integer" },
                   peso_utilizado: { type: "integer" },
                   repeticoes_realizadas: { type: "integer" },
+                  concluida: { type: "boolean" },
+                  tipo: {
+                    type: "string",
+                    enum: ["normal", "warmup", "drop", "failure"],
+                  },
                 },
               },
             },

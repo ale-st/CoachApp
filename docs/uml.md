@@ -90,6 +90,8 @@ classDiagram
         +Integer numero_serie
         +Integer peso_utilizado
         +Integer repeticoes_realizadas
+        +Boolean concluida
+        +String tipo
     }
 
     Usuario "1" --> "0..*" Rotina : cria
