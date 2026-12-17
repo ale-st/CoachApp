@@ -3,6 +3,12 @@ import jwt from "jsonwebtoken";
 import * as authRepository from "./auth.repository";
 import { loadConfig } from "../config";
 import { createAppError } from "../errors/errorHandler";
+import {
+  deleteProfilePhotoByStoredValue,
+  isS3Configured,
+  uploadProfilePhoto,
+  withResolvedPhoto,
+} from "../storage/s3.service";
 
 const config = loadConfig();
 
@@ -54,12 +60,13 @@ export async function register(input: {
   }
 
   const hashedPassword = await bcrypt.hash(senha, 10);
-  const usuario = await authRepository.create({
+  const created = await authRepository.create({
     nome,
     email,
     senha: hashedPassword,
   });
 
+  const usuario = await withResolvedPhoto(created);
   const token = generateToken(usuario);
   return { token, usuario };
 }
@@ -89,13 +96,13 @@ export async function login(input: { email?: string; senha?: string }) {
     throw createAppError("Credenciais inválidas.", 401, "INVALID_CREDENTIALS");
   }
 
-  const usuario = {
+  const usuario = await withResolvedPhoto({
     id: user.id,
     nome: user.nome,
     email: user.email,
     admin: Boolean(user.admin),
     foto_perfil: user.foto_perfil ?? null,
-  };
+  });
   const token = generateToken(usuario);
   return { token, usuario };
 }
@@ -105,7 +112,7 @@ export async function me(userId: string) {
   if (!usuario) {
     throw createAppError("Usuário não encontrado.", 404, "USER_NOT_FOUND");
   }
-  return usuario;
+  return withResolvedPhoto(usuario);
 }
 
 export async function updateProfile(
@@ -161,13 +168,21 @@ export async function updateProfile(
     data.senha = await bcrypt.hash(senha, 10);
   }
 
+  let shouldDeleteOldS3 = false;
+
   if (file) {
-    data.foto_perfil = `data:${file.mimetype};base64,${file.buffer.toString("base64")}`;
-  } else if (body.foto_perfil !== undefined) {
-    if (body.foto_perfil === null || String(body.foto_perfil).trim() === "") {
-      data.foto_perfil = null;
+    if (isS3Configured()) {
+      data.foto_perfil = await uploadProfilePhoto(userId, file);
     } else {
-      data.foto_perfil = String(body.foto_perfil).trim();
+      data.foto_perfil = `data:${file.mimetype};base64,${file.buffer.toString("base64")}`;
+    }
+    shouldDeleteOldS3 = true;
+  } else if (body.foto_perfil !== undefined) {
+    const rawFoto =
+      body.foto_perfil === null ? "" : String(body.foto_perfil).trim();
+    if (!rawFoto.includes("X-Amz-Signature=")) {
+      data.foto_perfil = rawFoto === "" ? null : rawFoto;
+      shouldDeleteOldS3 = true;
     }
   }
 
@@ -175,5 +190,10 @@ export async function updateProfile(
   if (!updated) {
     throw createAppError("Usuário não encontrado.", 404, "USER_NOT_FOUND");
   }
-  return updated;
+
+  if (shouldDeleteOldS3 && current.foto_perfil !== updated.foto_perfil) {
+    await deleteProfilePhotoByStoredValue(current.foto_perfil);
+  }
+
+  return withResolvedPhoto(updated);
 }
