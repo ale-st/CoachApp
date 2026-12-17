@@ -1,5 +1,5 @@
 import { apiRequest } from "./api";
-import type { Exercicio, GrupoMuscular } from "@/types/api";
+import type { Exercicio, ExercicioExterno, GrupoMuscular } from "@/types/api";
 
 export interface ExercicioInput {
   nome: string;
@@ -9,6 +9,7 @@ export interface ExercicioInput {
   equipamento?: string | null;
   musculos_secundarios_ids?: number[];
   imagem?: File | null;
+  imagem_externa_url?: string | null;
 }
 
 function buildExercicioFormData(input: ExercicioInput): FormData {
@@ -29,12 +30,26 @@ function buildExercicioFormData(input: ExercicioInput): FormData {
   );
   if (input.imagem) {
     form.append("imagem", input.imagem);
+  } else if (input.imagem_externa_url) {
+    form.append("imagem_externa_url", input.imagem_externa_url);
   }
   return form;
 }
 
 export async function listGruposMusculares(): Promise<GrupoMuscular[]> {
   return apiRequest<GrupoMuscular[]>("/api/grupos-musculares");
+}
+
+export async function searchExerciciosExternos(
+  search: string,
+  limit = 9
+): Promise<ExercicioExterno[]> {
+  const params = new URLSearchParams();
+  if (search.trim()) params.set("search", search.trim());
+  params.set("limit", String(limit));
+  return apiRequest<ExercicioExterno[]>(
+    `/api/exercicios/externos?${params.toString()}`
+  );
 }
 
 export async function listExercicios(filters?: {
@@ -77,6 +92,9 @@ export async function createExercicio(
       cardio: Boolean(input.cardio),
       equipamento: input.equipamento ?? null,
       musculos_secundarios_ids: input.musculos_secundarios_ids ?? [],
+      ...(input.imagem_externa_url
+        ? { imagem_externa_url: input.imagem_externa_url }
+        : {}),
     }),
   });
 }
@@ -100,6 +118,9 @@ export async function updateExercicio(
       cardio: Boolean(input.cardio),
       equipamento: input.equipamento ?? null,
       musculos_secundarios_ids: input.musculos_secundarios_ids ?? [],
+      ...(input.imagem_externa_url
+        ? { imagem_externa_url: input.imagem_externa_url }
+        : {}),
     }),
   });
 }

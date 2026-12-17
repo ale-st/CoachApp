@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Dumbbell,
+  Globe,
   ImagePlus,
+  Loader2,
   Pencil,
   Plus,
   Search,
@@ -11,7 +13,7 @@ import {
 import * as exerciciosService from "@/services/exercicios.service";
 import { useAuth } from "@/contexts/AuthContext";
 import { ApiError, getAssetUrl } from "@/services/api";
-import type { Exercicio, GrupoMuscular } from "@/types/api";
+import type { Exercicio, ExercicioExterno, GrupoMuscular } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,6 +57,13 @@ export function ExerciciosPage() {
   const [cardio, setCardio] = useState(false);
   const [secundariosIds, setSecundariosIds] = useState<number[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedExternalUrl, setSelectedExternalUrl] = useState<string | null>(
+    null
+  );
+  const [extQuery, setExtQuery] = useState("");
+  const [extResults, setExtResults] = useState<ExercicioExterno[]>([]);
+  const [extLoading, setExtLoading] = useState(false);
+  const [extSearched, setExtSearched] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -107,6 +116,10 @@ export function ExerciciosPage() {
     setCardio(false);
     setSecundariosIds([]);
     setSelectedFile(null);
+    setSelectedExternalUrl(null);
+    setExtQuery("");
+    setExtResults([]);
+    setExtSearched(false);
     setFormError(null);
     setDialogOpen(true);
   }
@@ -122,8 +135,32 @@ export function ExerciciosPage() {
     setCardio(ex.cardio);
     setSecundariosIds(ex.grupos_musculares_secundarios.map((g) => g.id));
     setSelectedFile(null);
+    setSelectedExternalUrl(null);
+    setExtQuery(ex.nome);
+    setExtResults([]);
+    setExtSearched(false);
     setFormError(null);
     setDialogOpen(true);
+  }
+
+  async function handleSearchExternal() {
+    const query = (extQuery || nome).trim();
+    if (!query) return;
+    setExtLoading(true);
+    setFormError(null);
+    try {
+      const results = await exerciciosService.searchExerciciosExternos(query, 9);
+      setExtResults(results);
+      setExtSearched(true);
+    } catch (err) {
+      setFormError(
+        err instanceof ApiError
+          ? err.message
+          : "Erro ao consultar biblioteca externa."
+      );
+    } finally {
+      setExtLoading(false);
+    }
   }
 
   function toggleSecundario(id: number) {
@@ -151,6 +188,7 @@ export function ExerciciosPage() {
         cardio,
         musculos_secundarios_ids: secundariosIds,
         imagem: selectedFile,
+        imagem_externa_url: selectedFile ? null : selectedExternalUrl,
       };
 
       if (editing) {
@@ -460,40 +498,129 @@ export function ExerciciosPage() {
 
             <div className="space-y-2">
               <Label htmlFor="ex-imagem">Imagem (JPEG, PNG, WEBP ou GIF)</Label>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <label
                   htmlFor="ex-imagem"
                   className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-card px-3 py-1.5 text-sm font-medium hover:bg-accent"
                 >
                   <ImagePlus className="h-4 w-4" />
-                  {selectedFile ? selectedFile.name : "Selecionar arquivo"}
+                  {selectedFile ? selectedFile.name : "Enviar do computador"}
                 </label>
                 <input
                   id="ex-imagem"
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/gif"
                   className="hidden"
-                  onChange={(e) =>
-                    setSelectedFile(e.target.files?.[0] ?? null)
-                  }
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    setSelectedFile(f);
+                    if (f) setSelectedExternalUrl(null);
+                  }}
                 />
-                {selectedFile && (
+                {(selectedFile || selectedExternalUrl) && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => setSelectedFile(null)}
+                    onClick={() => {
+                      setSelectedFile(null);
+                      setSelectedExternalUrl(null);
+                    }}
                   >
                     <X className="h-4 w-4" />
                   </Button>
                 )}
               </div>
 
-              {(previewUrl || (editing?.tem_imagem && editing.imagem_url)) && (
+              {/* Busca ao vivo na biblioteca open-source free-exercise-db */}
+              <div className="rounded-md border bg-muted/30 p-3 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <Globe className="h-3.5 w-3.5 text-primary" />
+                  Buscar foto na biblioteca open-source (free-exercise-db)
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    value={extQuery}
+                    onChange={(e) => setExtQuery(e.target.value)}
+                    placeholder="Ex.: supino, squat, bench press..."
+                    className="h-8 text-xs"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleSearchExternal();
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void handleSearchExternal()}
+                    disabled={extLoading}
+                  >
+                    {extLoading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Search className="h-3.5 w-3.5" />
+                    )}
+                    Buscar
+                  </Button>
+                </div>
+
+                {extResults.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto pt-1">
+                    {extResults.map((item) => {
+                      const thumbUrl = item.imagens[0];
+                      const isSelected = selectedExternalUrl === thumbUrl;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedExternalUrl(thumbUrl);
+                            setSelectedFile(null);
+                          }}
+                          className={`flex flex-col items-start rounded-md border p-1.5 text-left transition-colors ${
+                            isSelected
+                              ? "border-primary bg-accent ring-1 ring-primary"
+                              : "border-input bg-card hover:bg-muted"
+                          }`}
+                        >
+                          <img
+                            src={thumbUrl}
+                            alt={item.nome}
+                            className="h-16 w-full rounded object-cover mb-1"
+                          />
+                          <span className="text-[11px] font-medium line-clamp-1">
+                            {item.nome}
+                          </span>
+                          {item.equipamento && (
+                            <span className="text-[10px] text-muted-foreground line-clamp-1">
+                              {item.equipamento}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {extSearched && !extLoading && extResults.length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Nenhum resultado encontrado. Tente termos em inglês (ex.:
+                    bench press, squat, curl).
+                  </p>
+                )}
+              </div>
+
+              {(previewUrl ||
+                selectedExternalUrl ||
+                (editing?.tem_imagem && editing.imagem_url)) && (
                 <div className="mt-2 flex items-center gap-3 rounded-md border p-2 bg-muted/40">
                   <img
                     src={
                       previewUrl ??
+                      selectedExternalUrl ??
                       getAssetUrl(editing?.imagem_url ?? null, imgVersion) ??
                       ""
                     }
@@ -502,20 +629,24 @@ export function ExerciciosPage() {
                   />
                   <div className="flex-1 text-xs text-muted-foreground">
                     {previewUrl
-                      ? "Nova imagem pronta para envio"
-                      : "Imagem atual armazenada no banco"}
+                      ? "Nova imagem local pronta para envio"
+                      : selectedExternalUrl
+                        ? "Foto selecionada da biblioteca externa — será salva no banco ao clicar em Salvar"
+                        : "Imagem atual armazenada no banco"}
                   </div>
-                  {!previewUrl && editing?.tem_imagem && (
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      onClick={handleRemoveSavedImage}
-                      disabled={saving}
-                    >
-                      Remover imagem
-                    </Button>
-                  )}
+                  {!previewUrl &&
+                    !selectedExternalUrl &&
+                    editing?.tem_imagem && (
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={handleRemoveSavedImage}
+                        disabled={saving}
+                      >
+                        Remover imagem
+                      </Button>
+                    )}
                 </div>
               )}
             </div>

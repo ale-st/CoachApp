@@ -36,6 +36,14 @@ export interface Exercicio {
   grupos_musculares_secundarios: GrupoMuscular[];
 }
 
+export interface ExercicioExterno {
+  id: string;
+  nome: string;
+  equipamento: string | null;
+  musculos_principais: string[];
+  imagens: string[];
+}
+
 export interface ModeloDeTreino {
   id: string;
   rotina_id: string;
