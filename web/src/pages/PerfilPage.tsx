@@ -31,6 +31,7 @@ export function PerfilPage() {
   const [fotoUrl, setFotoUrl] = useState(user?.foto_perfil ?? "");
   const [fotoFile, setFotoFile] = useState<File | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
+  const [fotoUrlEdited, setFotoUrlEdited] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +42,7 @@ export function PerfilPage() {
       setNome(user.nome);
       setEmail(user.email);
       setFotoUrl(user.foto_perfil ?? "");
+      setFotoUrlEdited(false);
     }
   }, [user]);
 
@@ -82,12 +84,17 @@ export function PerfilPage() {
         ...(senha ? { senha } : {}),
         ...(fotoFile
           ? { fotoFile }
-          : { foto_perfil: removePhoto ? null : fotoUrl.trim() || null }),
+          : removePhoto
+            ? { foto_perfil: null }
+            : fotoUrlEdited
+              ? { foto_perfil: fotoUrl.trim() || null }
+              : {}),
       });
 
       updateCurrentUser(updated);
       setFotoFile(null);
       setRemovePhoto(false);
+      setFotoUrlEdited(false);
       setSenha("");
       setSuccess("Perfil atualizado com sucesso!");
     } catch (err) {
@@ -190,10 +197,16 @@ export function PerfilPage() {
                 </div>
                 <Input
                   placeholder="Ou cole a URL da imagem (opcional)"
-                  value={fotoUrl.startsWith("data:") ? "" : fotoUrl}
+                  value={
+                    fotoUrl.startsWith("data:") ||
+                    fotoUrl.includes("X-Amz-Signature=")
+                      ? ""
+                      : fotoUrl
+                  }
                   onChange={(e) => {
                     setFotoFile(null);
                     setRemovePhoto(false);
+                    setFotoUrlEdited(true);
                     setFotoUrl(e.target.value);
                   }}
                 />
