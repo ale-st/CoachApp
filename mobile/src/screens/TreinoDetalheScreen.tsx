@@ -1472,27 +1472,33 @@ export function TreinoDetalheScreen() {
                 <CardDescription>Estimativa de 1RM via Epley</CardDescription>
               </CardHeader>
               <CardContent className="gap-2">
-                {resumo.por_exercicio.map((item) => (
-                  <View
-                    key={item.exercicio_id}
-                    className="py-2 border-b border-border gap-1"
-                  >
-                    <View className="flex-row items-center justify-between">
-                      <Text className="text-sm font-semibold text-foreground">
-                        {item.exercicio_nome}
+                {resumo.por_exercicio.length === 0 ? (
+                  <Text className="text-sm text-muted-foreground">
+                    Nenhuma série concluída neste treino ainda.
+                  </Text>
+                ) : (
+                  resumo.por_exercicio.map((item) => (
+                    <View
+                      key={item.exercicio_id}
+                      className="py-2 border-b border-border gap-1"
+                    >
+                      <View className="flex-row items-center justify-between">
+                        <Text className="text-sm font-semibold text-foreground">
+                          {item.exercicio_nome}
+                        </Text>
+                        <Badge
+                          variant="success"
+                          label={`1RM: ${item.melhor_1rm_estimado_kg} kg`}
+                        />
+                      </View>
+                      <Text className="text-xs text-muted-foreground">
+                        {item.total_series} séries · {item.total_repeticoes} reps ·
+                        Volume {item.volume_kg} kg · Maior carga{" "}
+                        {item.maior_carga_kg} kg
                       </Text>
-                      <Badge
-                        variant="success"
-                        label={`1RM: ${item.melhor_1rm_estimado_kg} kg`}
-                      />
                     </View>
-                    <Text className="text-xs text-muted-foreground">
-                      {item.total_series} séries · {item.total_repeticoes} reps ·
-                      Volume {item.volume_kg} kg · Maior carga{" "}
-                      {item.maior_carga_kg} kg
-                    </Text>
-                  </View>
-                ))}
+                  ))
+                )}
               </CardContent>
             </Card>
           </View>

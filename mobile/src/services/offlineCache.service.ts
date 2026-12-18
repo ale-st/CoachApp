@@ -203,10 +203,15 @@ export async function buildLocalOfflineWorkout(
 }
 
 export function offlineWorkoutToListItem(t: TreinoDetalhe): TreinoListItem {
+  let totalExercicios = 0;
   let totalSeries = 0;
   let volume = 0;
   for (const ex of t.execucoes) {
-    for (const s of ex.series) {
+    const completed = ex.series.filter((s) => Boolean(s.concluida));
+    if (completed.length > 0) {
+      totalExercicios += 1;
+    }
+    for (const s of completed) {
       totalSeries += 1;
       volume += (s.peso_utilizado ?? 0) * (s.repeticoes_realizadas ?? 0);
     }
@@ -220,7 +225,7 @@ export function offlineWorkoutToListItem(t: TreinoDetalhe): TreinoListItem {
     concluido_em: t.concluido_em,
     concluido: t.concluido,
     anotacoes: t.anotacoes,
-    total_exercicios: t.execucoes.length,
+    total_exercicios: totalExercicios,
     total_series: totalSeries,
     volume_total_kg: volume,
     isOfflinePending: true,
@@ -233,7 +238,12 @@ export function computeLocalResumo(treino: TreinoDetalhe): TreinoResumo {
   let volumeTotal = 0;
   const grupoMap = new Map<string, number>();
 
-  const porExercicio = treino.execucoes.map((ex) => {
+  const porExercicio: TreinoResumo["por_exercicio"] = [];
+
+  for (const ex of treino.execucoes) {
+    const completedSeries = ex.series.filter((s) => Boolean(s.concluida));
+    if (completedSeries.length === 0) continue;
+
     const grupo = ex.grupo_muscular_principal ?? "Sem grupo";
     let exSeries = 0;
     let exReps = 0;
@@ -241,7 +251,7 @@ export function computeLocalResumo(treino: TreinoDetalhe): TreinoResumo {
     let maiorCarga = 0;
     let melhor1RM = 0;
 
-    for (const s of ex.series) {
+    for (const s of completedSeries) {
       const peso = s.peso_utilizado ?? 0;
       const reps = s.repeticoes_realizadas ?? 0;
       exSeries += 1;
@@ -262,7 +272,7 @@ export function computeLocalResumo(treino: TreinoDetalhe): TreinoResumo {
     volumeTotal += exVolume;
     grupoMap.set(grupo, (grupoMap.get(grupo) ?? 0) + exVolume);
 
-    return {
+    porExercicio.push({
       exercicio_id: ex.exercicio_id,
       exercicio_nome: ex.exercicio_nome,
       grupo_muscular: grupo,
@@ -271,8 +281,8 @@ export function computeLocalResumo(treino: TreinoDetalhe): TreinoResumo {
       volume_kg: exVolume,
       maior_carga_kg: maiorCarga,
       melhor_1rm_estimado_kg: melhor1RM,
-    };
-  });
+    });
+  }
 
   const porGrupo = Array.from(grupoMap.entries())
     .map(([grupo_muscular, volume_kg]) => ({
@@ -299,7 +309,7 @@ export function computeLocalResumo(treino: TreinoDetalhe): TreinoResumo {
     rotina_nome: treino.rotina_nome ?? "Treino Livre",
     duracao_minutos: duracaoMin,
     concluido: treino.concluido,
-    total_exercicios: treino.execucoes.length,
+    total_exercicios: porExercicio.length,
     total_series: totalSeries,
     total_repeticoes: totalReps,
     volume_total_kg: volumeTotal,
