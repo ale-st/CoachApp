@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import * as treinosService from "@/services/treinos.service";
 import { ApiError } from "@/services/api";
-import type { TreinoEstatisticas } from "@/types/api";
+import type { TreinoEstatisticas, TreinoListItem } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,14 +25,20 @@ import {
 export function DashboardPage() {
   const navigate = useNavigate();
   const [stats, setStats] = useState<TreinoEstatisticas | null>(null);
+  const [activeTreino, setActiveTreino] = useState<TreinoListItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
   useEffect(() => {
-    treinosService
-      .getTreinoEstatisticas()
-      .then(setStats)
+    Promise.all([
+      treinosService.getTreinoEstatisticas(),
+      treinosService.listTreinos(),
+    ])
+      .then(([statsData, treinos]) => {
+        setStats(statsData);
+        setActiveTreino(treinos.find((t) => !t.concluido) ?? null);
+      })
       .catch((err) =>
         setError(
           err instanceof ApiError
@@ -44,6 +50,10 @@ export function DashboardPage() {
   }, []);
 
   async function handleStartFreeWorkout() {
+    if (activeTreino) {
+      navigate(`/treinos/${activeTreino.id}`);
+      return;
+    }
     setStarting(true);
     try {
       const treino = await treinosService.createTreino({
@@ -71,12 +81,41 @@ export function DashboardPage() {
           <Button variant="outline" asChild>
             <Link to="/rotinas">Gerenciar Rotinas</Link>
           </Button>
-          <Button onClick={handleStartFreeWorkout} disabled={starting}>
+          <Button
+            onClick={handleStartFreeWorkout}
+            disabled={starting || Boolean(activeTreino)}
+            title={
+              activeTreino
+                ? "Finalize o treino em andamento antes de iniciar outro"
+                : undefined
+            }
+          >
             <Play className="h-4 w-4" />
             {starting ? "Iniciando..." : "Iniciar Treino Livre"}
           </Button>
         </div>
       </div>
+
+      {activeTreino && (
+        <Card className="border-primary/40 bg-primary/5">
+          <CardContent className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold">
+                Treino em andamento: {activeTreino.rotina_nome ?? "Treino Livre"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Você só pode ter um treino em andamento por vez.
+              </p>
+            </div>
+            <Button size="sm" asChild>
+              <Link to={`/treinos/${activeTreino.id}`}>
+                <Play className="h-3.5 w-3.5" />
+                Continuar Treino
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">

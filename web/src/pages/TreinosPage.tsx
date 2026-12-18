@@ -62,7 +62,10 @@ export function TreinosPage() {
     loadData();
   }, []);
 
+  const activeTreino = treinos.find((t) => !t.concluido) ?? null;
+
   function openNewDialog() {
+    if (activeTreino) return;
     setRotinaId("");
     setAnotacoes("");
     setFormError(null);
@@ -111,11 +114,40 @@ export function TreinosPage() {
             Acompanhe treinos realizados, séries registradas e volume total.
           </p>
         </div>
-        <Button onClick={openNewDialog}>
+        <Button
+          onClick={openNewDialog}
+          disabled={Boolean(activeTreino)}
+          title={
+            activeTreino
+              ? "Finalize o treino em andamento antes de iniciar outro"
+              : undefined
+          }
+        >
           <Plus className="h-4 w-4" />
           Iniciar Treino
         </Button>
       </div>
+
+      {activeTreino && (
+        <Card className="border-primary/40 bg-primary/5">
+          <CardContent className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold">
+                Treino em andamento: {activeTreino.rotina_nome ?? "Treino Livre"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Finalize ou exclua o treino atual antes de iniciar outro.
+              </p>
+            </div>
+            <Button size="sm" asChild>
+              <Link to={`/treinos/${activeTreino.id}`}>
+                <Play className="h-3.5 w-3.5" />
+                Continuar Treino
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -185,7 +217,7 @@ export function TreinosPage() {
                 <Button variant="outline" size="sm" className="flex-1" asChild>
                   <Link to={`/treinos/${t.id}`}>
                     <Eye className="h-3.5 w-3.5" />
-                    Abrir & Registrar
+                    {t.concluido ? "Visualizar" : "Continuar Treino"}
                   </Link>
                 </Button>
                 <Button
