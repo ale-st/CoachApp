@@ -49,6 +49,9 @@ export function ExerciciosPage() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Exercicio | null>(null);
+  const [detailExercicio, setDetailExercicio] = useState<Exercicio | null>(
+    null
+  );
 
   const [nome, setNome] = useState("");
   const [descricao, setDescricao] = useState("");
@@ -320,7 +323,11 @@ export function ExerciciosPage() {
               : null;
 
             return (
-              <Card key={ex.id} className="flex flex-col overflow-hidden">
+              <Card
+                key={ex.id}
+                onClick={() => setDetailExercicio(ex)}
+                className="flex flex-col overflow-hidden cursor-pointer hover:border-primary/50 transition-colors"
+              >
                 <div className="h-40 bg-muted flex items-center justify-center overflow-hidden border-b">
                   {imgSrc ? (
                     <img
@@ -363,10 +370,16 @@ export function ExerciciosPage() {
                       ))}
                     </div>
                   )}
+                  <p className="text-[11px] font-medium text-primary pt-1">
+                    Clique para ver foto e detalhes
+                  </p>
                 </CardContent>
 
                 {isAdmin && (
-                  <CardFooter className="gap-2 border-t pt-3">
+                  <CardFooter
+                    className="gap-2 border-t pt-3"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <Button
                       variant="outline"
                       size="sm"
@@ -391,6 +404,132 @@ export function ExerciciosPage() {
           })}
         </div>
       )}
+
+      {/* Modal Detalhes do Exercício (todos os usuários) */}
+      <Dialog
+        open={Boolean(detailExercicio)}
+        onOpenChange={(open) => !open && setDetailExercicio(null)}
+      >
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+          {detailExercicio && (
+            <>
+              <DialogHeader>
+                <div className="flex items-start justify-between gap-2 pr-6">
+                  <DialogTitle className="text-xl">
+                    {detailExercicio.nome}
+                  </DialogTitle>
+                  {detailExercicio.cardio && (
+                    <Badge variant="success">Cardio</Badge>
+                  )}
+                </div>
+                <DialogDescription>
+                  Detalhes do exercício, imagem demonstrativa e grupos musculares trabalhados.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-4">
+                <div className="rounded-lg border bg-muted flex items-center justify-center overflow-hidden">
+                  {detailExercicio.tem_imagem ? (
+                    <img
+                      src={
+                        getAssetUrl(detailExercicio.imagem_url, imgVersion) ??
+                        undefined
+                      }
+                      alt={detailExercicio.nome}
+                      className="max-h-80 w-full object-contain"
+                    />
+                  ) : (
+                    <div className="py-12 flex flex-col items-center gap-2 text-muted-foreground">
+                      <Dumbbell className="h-12 w-12 opacity-40" />
+                      <span className="text-xs">Sem imagem cadastrada</span>
+                    </div>
+                  )}
+                </div>
+
+                {detailExercicio.equipamento && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      Equipamento:
+                    </span>
+                    <Badge variant="secondary">
+                      {detailExercicio.equipamento}
+                    </Badge>
+                  </div>
+                )}
+
+                <div className="rounded-lg border bg-muted/30 p-3.5 space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Grupos Musculares Trabalhados
+                  </p>
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-foreground">
+                      Músculo Principal
+                    </p>
+                    <div>
+                      <Badge variant="default">
+                        {detailExercicio.grupo_muscular_principal ??
+                          "Não informado"}
+                      </Badge>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-foreground">
+                      Músculos Secundários
+                    </p>
+                    {detailExercicio.grupos_musculares_secundarios.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {detailExercicio.grupos_musculares_secundarios.map(
+                          (sec) => (
+                            <Badge key={sec.id} variant="secondary">
+                              {sec.nome}
+                            </Badge>
+                          )
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Nenhum músculo secundário informado.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Descrição / Execução
+                  </p>
+                  <p className="text-sm text-foreground whitespace-pre-line">
+                    {detailExercicio.descricao || "Sem descrição informada."}
+                  </p>
+                </div>
+              </div>
+
+              <DialogFooter className="gap-2">
+                {isAdmin && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const target = detailExercicio;
+                      setDetailExercicio(null);
+                      openEditDialog(target);
+                    }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Editar
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  onClick={() => setDetailExercicio(null)}
+                >
+                  Fechar
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Criar / Editar (apenas admin) */}
       {isAdmin && (

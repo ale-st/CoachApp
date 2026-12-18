@@ -1266,7 +1266,7 @@ export function TreinoDetalhePage() {
                 <CardContent>
                   {resumo.por_exercicio.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
-                      Sem dados de exercícios neste treino.
+                      Nenhuma série concluída neste treino ainda.
                     </p>
                   ) : (
                     <div className="overflow-x-auto">
