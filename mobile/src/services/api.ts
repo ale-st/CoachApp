@@ -74,28 +74,133 @@ export function getAssetUrl(
   return full;
 }
 
+function toPlainHeaders(raw?: HeadersInit): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw) return out;
+  if (raw instanceof Headers) {
+    raw.forEach((value, key) => {
+      out[key] = value;
+    });
+    return out;
+  }
+  if (Array.isArray(raw)) {
+    for (const [key, value] of raw) {
+      out[key] = value;
+    }
+    return out;
+  }
+  for (const [key, value] of Object.entries(raw)) {
+    if (value !== undefined) {
+      out[key] = String(value);
+    }
+  }
+  return out;
+}
+
+function parseResponseBody(status: number, text: string): unknown {
+  if (status === 204 || !text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function uploadFormDataWithXhr<T>(
+  url: string,
+  method: string,
+  body: FormData,
+  headers: Record<string, string>,
+  timeoutMs = 30000
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    xhr.timeout = timeoutMs;
+
+    for (const [key, value] of Object.entries(headers)) {
+      if (key.toLowerCase() === "content-type") continue;
+      xhr.setRequestHeader(key, value);
+    }
+
+    xhr.onload = () => {
+      if (xhr.status === 204) {
+        resolve(undefined as T);
+        return;
+      }
+      const data = parseResponseBody(xhr.status, xhr.responseText ?? "");
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data as T);
+        return;
+      }
+      const errBody = data as ApiErrorResponse | null;
+      const message =
+        errBody?.error?.message ?? `Erro na requisição (${xhr.status}).`;
+      const code = errBody?.error?.code ?? "HTTP_ERROR";
+      reject(new ApiError(message, xhr.status, code));
+    };
+
+    xhr.ontimeout = () => {
+      reject(
+        new ApiError(
+          "Tempo limite excedido ao conectar com o servidor.",
+          0,
+          "NETWORK_ERROR"
+        )
+      );
+    };
+
+    xhr.onerror = () => {
+      reject(new ApiError("Sem conexão com o servidor.", 0, "NETWORK_ERROR"));
+    };
+
+    xhr.send(body);
+  });
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
   const token = await getToken();
-  const headers = new Headers(options.headers);
+  const headers = toPlainHeaders(options.headers);
 
-  if (token && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${token}`);
+  if (!Object.keys(headers).some((k) => k.toLowerCase() === "accept")) {
+    headers.Accept = "application/json";
+  }
+  if (
+    token &&
+    !Object.keys(headers).some((k) => k.toLowerCase() === "authorization")
+  ) {
+    headers.Authorization = `Bearer ${token}`;
   }
 
   const isFormData = options.body instanceof FormData;
-  if (!isFormData && options.body !== undefined && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
+  const url = `${API_BASE_URL}${path}`;
+
+  if (isFormData) {
+    return uploadFormDataWithXhr<T>(
+      url,
+      options.method ?? "POST",
+      options.body as FormData,
+      headers,
+      30000
+    );
+  }
+
+  if (
+    options.body !== undefined &&
+    !Object.keys(headers).some((k) => k.toLowerCase() === "content-type")
+  ) {
+    headers["Content-Type"] = "application/json";
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
+  const timeout = setTimeout(() => controller.abort(), 15000);
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await fetch(url, {
       ...options,
       headers,
       signal: options.signal ?? controller.signal,
@@ -116,14 +221,7 @@ export async function apiRequest<T>(
   }
 
   const text = await response.text();
-  let data: unknown = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = null;
-    }
-  }
+  const data = parseResponseBody(response.status, text);
 
   if (!response.ok) {
     const errBody = data as ApiErrorResponse | null;
