@@ -10,7 +10,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://coachappb.vercel.app"
+        "EXPO_PUBLIC_API_URL": "https://coachapp-88r4.onrender.com"
       }
     },
     "production": {
@@ -18,7 +18,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://coachappb.vercel.app"
+        "EXPO_PUBLIC_API_URL": "https://coachapp-88r4.onrender.com"
       }
     }
   }

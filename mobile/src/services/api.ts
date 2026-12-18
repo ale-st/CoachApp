@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { ApiErrorResponse, Usuario } from "../types/api";
 
 export const API_BASE_URL = (
-  process.env.EXPO_PUBLIC_API_URL || "https://coachappb.vercel.app"
+  process.env.EXPO_PUBLIC_API_URL || "https://coachapp-88r4.onrender.com"
 ).replace(/\/$/, "");
 
 const TOKEN_STORAGE_KEY = "coachapp_token";
@@ -111,7 +111,7 @@ function uploadFormDataWithXhr<T>(
   method: string,
   body: FormData,
   headers: Record<string, string>,
-  timeoutMs = 30000
+  timeoutMs = 45000
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -184,7 +184,7 @@ export async function apiRequest<T>(
       options.method ?? "POST",
       options.body as FormData,
       headers,
-      30000
+      45000
     );
   }
 
@@ -196,7 +196,7 @@ export async function apiRequest<T>(
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
+  const timeout = setTimeout(() => controller.abort(), 45000);
 
   let response: Response;
   try {
