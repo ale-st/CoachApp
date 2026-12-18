@@ -591,6 +591,7 @@ export function TreinoDetalheScreen() {
   async function handleSwitchTab(nextTab: "execucao" | "resumo") {
     setActiveTab(nextTab);
     if (nextTab === "resumo" && treino) {
+      setResumo((prev) => prev ?? computeLocalResumo(treino));
       if (isOfflineTreinoId(treino.id)) {
         setResumo(computeLocalResumo(treino));
         return;
@@ -1174,9 +1175,19 @@ export function TreinoDetalheScreen() {
         <View className="flex-row rounded-lg bg-muted p-1">
           <Pressable
             onPress={() => void handleSwitchTab("execucao")}
-            className={`flex-1 items-center py-2 rounded-md ${
-              activeTab === "execucao" ? "bg-card shadow-sm" : ""
-            }`}
+            className="flex-1 items-center py-2 rounded-md"
+            style={
+              activeTab === "execucao"
+                ? {
+                    backgroundColor: "#ffffff",
+                    elevation: 1,
+                    shadowColor: "#0f172a",
+                    shadowOffset: { width: 0, height: 1 },
+                    shadowOpacity: 0.08,
+                    shadowRadius: 2,
+                  }
+                : undefined
+            }
           >
             <Text
               className={`text-xs font-semibold ${
@@ -1190,9 +1201,19 @@ export function TreinoDetalheScreen() {
           </Pressable>
           <Pressable
             onPress={() => void handleSwitchTab("resumo")}
-            className={`flex-1 items-center py-2 rounded-md ${
-              activeTab === "resumo" ? "bg-card shadow-sm" : ""
-            }`}
+            className="flex-1 items-center py-2 rounded-md"
+            style={
+              activeTab === "resumo"
+                ? {
+                    backgroundColor: "#ffffff",
+                    elevation: 1,
+                    shadowColor: "#0f172a",
+                    shadowOffset: { width: 0, height: 1 },
+                    shadowOpacity: 0.08,
+                    shadowRadius: 2,
+                  }
+                : undefined
+            }
           >
             <Text
               className={`text-xs font-semibold ${
@@ -1461,10 +1482,14 @@ export function TreinoDetalheScreen() {
       {/* Barra Flutuante do Timer de Descanso */}
       {restTimer && (
         <View
-          className="absolute left-3 right-3 rounded-2xl border border-border bg-card shadow-lg"
+          className="absolute left-3 right-3 rounded-2xl border border-border bg-card"
           style={{
             bottom: Math.max(insets.bottom, 12) + 8,
             elevation: 8,
+            shadowColor: "#0f172a",
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.12,
+            shadowRadius: 8,
           }}
         >
           <View className="p-3 gap-2.5">
