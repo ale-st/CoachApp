@@ -54,6 +54,16 @@ export async function create(usuarioId: string, body: Record<string, unknown>) {
       : null;
 
   const concluido = Boolean(body.concluido ?? false);
+  if (!concluido) {
+    const active = await treinosRepository.findActiveByUser(usuarioId);
+    if (active) {
+      throw createAppError(
+        "Você já possui um treino em andamento. Finalize ou exclua o treino atual antes de iniciar outro.",
+        409,
+        "TREINO_EM_ANDAMENTO"
+      );
+    }
+  }
   const concluido_em =
     typeof body.concluido_em === "string" && body.concluido_em.trim()
       ? body.concluido_em.trim()
@@ -84,6 +94,18 @@ export async function update(
   usuarioId: string,
   body: Record<string, unknown>
 ) {
+  const existing = await treinosRepository.findStatusByIdAndUser(id, usuarioId);
+  if (!existing) {
+    throw createAppError("Treino não encontrado.", 404, "TREINO_NOT_FOUND");
+  }
+  if (existing.concluido) {
+    throw createAppError(
+      "Treino já concluído não pode ser editado.",
+      409,
+      "TREINO_CONCLUIDO"
+    );
+  }
+
   const data: Parameters<typeof treinosRepository.update>[2] = {};
 
   if (body.iniciado_em !== undefined) {

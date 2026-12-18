@@ -223,6 +223,27 @@ export async function findByIdAndUser(
   };
 }
 
+export async function findActiveByUser(
+  usuarioId: string
+): Promise<{ id: string } | null> {
+  const res = await pool.query<{ id: string }>(
+    "SELECT id FROM treinos WHERE usuario_id = $1 AND COALESCE(concluido, FALSE) = FALSE LIMIT 1",
+    [usuarioId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function findStatusByIdAndUser(
+  id: string,
+  usuarioId: string
+): Promise<{ id: string; concluido: boolean } | null> {
+  const res = await pool.query<{ id: string; concluido: boolean }>(
+    "SELECT id, COALESCE(concluido, FALSE) AS concluido FROM treinos WHERE id = $1 AND usuario_id = $2",
+    [id, usuarioId]
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function rotinaBelongsToUser(
   rotinaId: string,
   usuarioId: string
