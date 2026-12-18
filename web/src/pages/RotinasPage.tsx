@@ -11,7 +11,7 @@ import {
 import * as rotinasService from "@/services/rotinas.service";
 import * as treinosService from "@/services/treinos.service";
 import { ApiError } from "@/services/api";
-import type { Rotina } from "@/types/api";
+import type { Rotina, TreinoListItem } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +36,7 @@ import { Label } from "@/components/ui/label";
 export function RotinasPage() {
   const navigate = useNavigate();
   const [rotinas, setRotinas] = useState<Rotina[]>([]);
+  const [activeTreino, setActiveTreino] = useState<TreinoListItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,8 +51,12 @@ export function RotinasPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await rotinasService.listRotinas();
+      const [data, treinos] = await Promise.all([
+        rotinasService.listRotinas(),
+        treinosService.listTreinos(),
+      ]);
       setRotinas(data);
+      setActiveTreino(treinos.find((t) => !t.concluido) ?? null);
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Erro ao carregar rotinas."
@@ -119,6 +124,10 @@ export function RotinasPage() {
   }
 
   async function handleStartTreino(rotina: Rotina) {
+    if (activeTreino) {
+      navigate(`/treinos/${activeTreino.id}`);
+      return;
+    }
     setStartingId(rotina.id);
     try {
       const treino = await treinosService.createTreino({
@@ -148,6 +157,27 @@ export function RotinasPage() {
           Nova Rotina
         </Button>
       </div>
+
+      {activeTreino && (
+        <Card className="border-primary/40 bg-primary/5">
+          <CardContent className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold">
+                Treino em andamento: {activeTreino.rotina_nome ?? "Treino Livre"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Finalize o treino atual antes de iniciar uma nova rotina.
+              </p>
+            </div>
+            <Button size="sm" asChild>
+              <Link to={`/treinos/${activeTreino.id}`}>
+                <Play className="h-3.5 w-3.5" />
+                Continuar Treino
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -221,7 +251,12 @@ export function RotinasPage() {
                   size="sm"
                   className="flex-1"
                   onClick={() => handleStartTreino(rotina)}
-                  disabled={startingId === rotina.id}
+                  disabled={startingId === rotina.id || Boolean(activeTreino)}
+                  title={
+                    activeTreino
+                      ? "Finalize o treino em andamento antes de iniciar outro"
+                      : undefined
+                  }
                 >
                   <Play className="h-3.5 w-3.5" />
                   {startingId === rotina.id ? "Iniciando..." : "Treinar"}

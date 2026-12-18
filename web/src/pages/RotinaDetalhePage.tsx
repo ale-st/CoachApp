@@ -5,7 +5,12 @@ import * as rotinasService from "@/services/rotinas.service";
 import * as exerciciosService from "@/services/exercicios.service";
 import * as treinosService from "@/services/treinos.service";
 import { ApiError } from "@/services/api";
-import type { Exercicio, ModeloDeTreino, Rotina } from "@/types/api";
+import type {
+  Exercicio,
+  ModeloDeTreino,
+  Rotina,
+  TreinoListItem,
+} from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,6 +37,7 @@ export function RotinaDetalhePage() {
 
   const [rotina, setRotina] = useState<Rotina | null>(null);
   const [exercicios, setExercicios] = useState<Exercicio[]>([]);
+  const [activeTreino, setActiveTreino] = useState<TreinoListItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -51,13 +57,15 @@ export function RotinaDetalhePage() {
     setLoading(true);
     setError(null);
     try {
-      const [rot, exs] = await Promise.all([
+      const [rot, exs, treinos] = await Promise.all([
         rotinasService.getRotinaById(id),
         exercicios.length > 0
           ? Promise.resolve(exercicios)
           : exerciciosService.listExercicios(),
+        treinosService.listTreinos(),
       ]);
       setRotina(rot);
+      setActiveTreino(treinos.find((t) => !t.concluido) ?? null);
       if (exercicios.length === 0) setExercicios(exs);
     } catch (err) {
       setError(
@@ -149,6 +157,10 @@ export function RotinaDetalhePage() {
 
   async function handleStartTreino() {
     if (!rotina) return;
+    if (activeTreino) {
+      navigate(`/treinos/${activeTreino.id}`);
+      return;
+    }
     setStarting(true);
     try {
       const treino = await treinosService.createTreino({
@@ -212,12 +224,41 @@ export function RotinaDetalhePage() {
             <Plus className="h-4 w-4" />
             Adicionar Exercício
           </Button>
-          <Button onClick={handleStartTreino} disabled={starting}>
+          <Button
+            onClick={handleStartTreino}
+            disabled={starting || Boolean(activeTreino)}
+            title={
+              activeTreino
+                ? "Finalize o treino em andamento antes de iniciar outro"
+                : undefined
+            }
+          >
             <Play className="h-4 w-4" />
             {starting ? "Iniciando..." : "Iniciar Treino"}
           </Button>
         </div>
       </div>
+
+      {activeTreino && (
+        <Card className="border-primary/40 bg-primary/5">
+          <CardContent className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold">
+                Treino em andamento: {activeTreino.rotina_nome ?? "Treino Livre"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Finalize o treino atual antes de iniciar outro.
+              </p>
+            </div>
+            <Button size="sm" asChild>
+              <Link to={`/treinos/${activeTreino.id}`}>
+                <Play className="h-3.5 w-3.5" />
+                Continuar Treino
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">

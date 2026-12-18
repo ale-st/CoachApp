@@ -141,6 +141,7 @@ function SerieRow({
   serie,
   normalIndex,
   anterior,
+  readOnly = false,
   onChangeValues,
   onBlurValues,
   onToggleComplete,
@@ -151,6 +152,7 @@ function SerieRow({
   serie: SerieExecucao;
   normalIndex: number;
   anterior?: SerieAnterior;
+  readOnly?: boolean;
   onChangeValues: (serie: SerieExecucao, peso: number, reps: number) => void;
   onBlurValues: (serie: SerieExecucao, peso: number, reps: number) => void;
   onToggleComplete: (serie: SerieExecucao, peso: number, reps: number) => void;
@@ -217,11 +219,14 @@ function SerieRow({
       <td className="py-2 pr-2">
         <button
           type="button"
-          title={tipoMeta.title}
+          disabled={readOnly}
+          title={readOnly ? "Treino concluído (somente leitura)" : tipoMeta.title}
           onClick={() =>
             onCycleType(serie, parseNumeric(pesoStr), parseNumeric(repsStr))
           }
-          className={`inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-bold transition-colors ${tipoMeta.className}`}
+          className={`inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-bold transition-colors ${tipoMeta.className} ${
+            readOnly ? "cursor-default opacity-80" : ""
+          }`}
         >
           {tipoLabel}
         </button>
@@ -232,20 +237,26 @@ function SerieRow({
         {anterior &&
         anterior.peso_utilizado !== null &&
         anterior.repeticoes_realizadas !== null ? (
-          <button
-            type="button"
-            title="Clique para copiar carga e repetições anteriores"
-            onClick={() =>
-              onApplyPrevious(
-                serie,
-                anterior.peso_utilizado ?? 0,
-                anterior.repeticoes_realizadas ?? 0
-              )
-            }
-            className="rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground transition-colors"
-          >
-            {anterior.peso_utilizado} kg × {anterior.repeticoes_realizadas}
-          </button>
+          readOnly ? (
+            <span className="px-1.5 py-0.5">
+              {anterior.peso_utilizado} kg × {anterior.repeticoes_realizadas}
+            </span>
+          ) : (
+            <button
+              type="button"
+              title="Clique para copiar carga e repetições anteriores"
+              onClick={() =>
+                onApplyPrevious(
+                  serie,
+                  anterior.peso_utilizado ?? 0,
+                  anterior.repeticoes_realizadas ?? 0
+                )
+              }
+              className="rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground transition-colors"
+            >
+              {anterior.peso_utilizado} kg × {anterior.repeticoes_realizadas}
+            </button>
+          )
         ) : (
           <span className="px-1.5">—</span>
         )}
@@ -256,6 +267,7 @@ function SerieRow({
         <Input
           type="number"
           min={0}
+          disabled={readOnly}
           value={pesoStr}
           onChange={handlePesoChange}
           onBlur={handleBlur}
@@ -271,6 +283,7 @@ function SerieRow({
         <Input
           type="number"
           min={0}
+          disabled={readOnly}
           value={repsStr}
           onChange={handleRepsChange}
           onBlur={handleBlur}
@@ -286,6 +299,7 @@ function SerieRow({
         <div className="inline-flex items-center justify-end gap-1.5">
           <button
             type="button"
+            disabled={readOnly}
             onClick={() =>
               onToggleComplete(
                 serie,
@@ -294,9 +308,11 @@ function SerieRow({
               )
             }
             title={
-              serie.concluida
-                ? "Desmarcar série concluída"
-                : "Marcar série como concluída"
+              readOnly
+                ? "Treino concluído (somente leitura)"
+                : serie.concluida
+                  ? "Desmarcar série concluída"
+                  : "Marcar série como concluída"
             }
             aria-label={
               serie.concluida
@@ -306,21 +322,29 @@ function SerieRow({
             aria-pressed={serie.concluida}
             className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-all ${
               serie.concluida
-                ? "border-emerald-600 bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
-                : "border-input bg-card text-muted-foreground hover:border-emerald-500 hover:text-emerald-600"
+                ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
+                : "border-input bg-card text-muted-foreground"
+            } ${
+              readOnly
+                ? "cursor-default opacity-85"
+                : serie.concluida
+                  ? "hover:bg-emerald-700"
+                  : "hover:border-emerald-500 hover:text-emerald-600"
             }`}
           >
             <Check className="h-4 w-4 stroke-[2.5]" />
           </button>
 
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={() => onDelete(serie.id)}
-            aria-label="Remover série"
-          >
-            <Trash2 className="h-3.5 w-3.5 text-destructive" />
-          </Button>
+          {!readOnly && (
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => onDelete(serie.id)}
+              aria-label="Remover série"
+            >
+              <Trash2 className="h-3.5 w-3.5 text-destructive" />
+            </Button>
+          )}
         </div>
       </td>
     </tr>
@@ -534,6 +558,7 @@ export function TreinoDetalhePage() {
   }
 
   function handleAnotacoesChange(value: string) {
+    if (treino?.concluido) return;
     setAnotacoes(value);
     setTreino((prev) =>
       prev ? { ...prev, anotacoes: value.trim() || null } : prev
@@ -542,10 +567,12 @@ export function TreinoDetalhePage() {
   }
 
   function handleAnotacoesBlur() {
+    if (treino?.concluido) return;
     queueAnotacoesUpdate(anotacoes.trim() || null, true);
   }
 
   function handleExecNotasChange(execucaoId: string, value: string) {
+    if (treino?.concluido) return;
     setTreino((prev) =>
       prev
         ? {
@@ -560,11 +587,12 @@ export function TreinoDetalhePage() {
   }
 
   function handleExecNotasBlur(execucaoId: string, value: string) {
+    if (treino?.concluido) return;
     queueExecucaoNotasUpdate(execucaoId, value.trim() || null, true);
   }
 
   async function handleFinishTreino() {
-    if (!treino) return;
+    if (!treino || treino.concluido) return;
     setFinishingTreino(true);
     setError(null);
     try {
@@ -588,7 +616,7 @@ export function TreinoDetalhePage() {
 
   async function handleAddExercicio(e: React.FormEvent) {
     e.preventDefault();
-    if (!treino || !newExId) return;
+    if (!treino || treino.concluido || !newExId) return;
     setAddingEx(true);
     setError(null);
     try {
@@ -629,6 +657,7 @@ export function TreinoDetalhePage() {
   }
 
   async function handleRemoveExecucao(execId: string) {
+    if (treino?.concluido) return;
     if (!window.confirm("Remover este exercício do treino?")) return;
     try {
       await treinosService.removeExecucao(execId);
@@ -648,7 +677,7 @@ export function TreinoDetalhePage() {
   }
 
   function handleAddSerie(execId: string) {
-    if (!treino) return;
+    if (!treino || treino.concluido) return;
     const exec = treino.execucoes.find((item) => item.id === execId);
     if (!exec) return;
 
@@ -730,6 +759,7 @@ export function TreinoDetalhePage() {
   }
 
   function handleChangeSerie(serie: SerieExecucao, peso: number, reps: number) {
+    if (treino?.concluido) return;
     updateLocalSerie(serie.id, {
       peso_utilizado: peso,
       repeticoes_realizadas: reps,
@@ -747,6 +777,7 @@ export function TreinoDetalhePage() {
   }
 
   function handleBlurSerie(serie: SerieExecucao, peso: number, reps: number) {
+    if (treino?.concluido) return;
     updateLocalSerie(serie.id, {
       peso_utilizado: peso,
       repeticoes_realizadas: reps,
@@ -771,6 +802,7 @@ export function TreinoDetalhePage() {
     peso: number,
     reps: number
   ) {
+    if (treino?.concluido) return;
     const nextConcluida = !serie.concluida;
     updateLocalSerie(serie.id, {
       peso_utilizado: peso,
@@ -796,6 +828,7 @@ export function TreinoDetalhePage() {
   }
 
   function handleCycleType(serie: SerieExecucao, peso: number, reps: number) {
+    if (treino?.concluido) return;
     const currentIdx = SET_TYPE_CYCLE.indexOf(serie.tipo ?? "normal");
     const nextTipo =
       SET_TYPE_CYCLE[(currentIdx + 1) % SET_TYPE_CYCLE.length];
@@ -822,6 +855,7 @@ export function TreinoDetalhePage() {
     peso: number,
     reps: number
   ) {
+    if (treino?.concluido) return;
     updateLocalSerie(serie.id, {
       peso_utilizado: peso,
       repeticoes_realizadas: reps,
@@ -839,6 +873,7 @@ export function TreinoDetalhePage() {
   }
 
   function handleDeleteSerie(serieId: string) {
+    if (treino?.concluido) return;
     deleteSerieOptimistic(serieId, (removedId) => {
       setTreino((prev) =>
         prev
@@ -880,6 +915,8 @@ export function TreinoDetalhePage() {
     );
   }
 
+  const isReadOnly = Boolean(treino.concluido);
+
   return (
     <div className={`space-y-5 ${restTimer ? "pb-24" : ""}`}>
       {/* Header */}
@@ -899,6 +936,11 @@ export function TreinoDetalhePage() {
             <Badge variant={treino.concluido ? "success" : "secondary"}>
               {treino.concluido ? "Concluído" : "Em andamento"}
             </Badge>
+            {isReadOnly && (
+              <Badge variant="outline" className="text-muted-foreground">
+                Somente leitura
+              </Badge>
+            )}
 
             {syncState === "saving" && (
               <Badge variant="outline" className="gap-1.5 text-muted-foreground">
@@ -933,18 +975,18 @@ export function TreinoDetalhePage() {
           )}
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setAddExOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Adicionar Exercício
-          </Button>
-          {!treino.concluido && (
+        {!isReadOnly && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setAddExOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Adicionar Exercício
+            </Button>
             <Button onClick={handleFinishTreino} disabled={finishingTreino}>
               <CheckCircle2 className="h-4 w-4" />
               {finishingTreino ? "Finalizando..." : "Finalizar Treino"}
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Barra de Métricas Ao Vivo (Estilo Hevy) */}
@@ -983,16 +1025,23 @@ export function TreinoDetalhePage() {
         <CardContent className="pt-4 space-y-1.5">
           <div className="flex items-center justify-between">
             <Label htmlFor="treino-anotacoes">Anotações do Treino</Label>
-            <span className="text-xs text-muted-foreground">
-              Salvamento automático
-            </span>
+            {!isReadOnly && (
+              <span className="text-xs text-muted-foreground">
+                Salvamento automático
+              </span>
+            )}
           </div>
           <Textarea
             id="treino-anotacoes"
+            disabled={isReadOnly}
             value={anotacoes}
             onChange={(e) => handleAnotacoesChange(e.target.value)}
             onBlur={handleAnotacoesBlur}
-            placeholder="Como foi o treino, sensação de fadiga, ajustes para a próxima sessão..."
+            placeholder={
+              isReadOnly
+                ? "Sem anotações registradas."
+                : "Como foi o treino, sensação de fadiga, ajustes para a próxima sessão..."
+            }
             className="min-h-[56px]"
           />
         </CardContent>
@@ -1013,10 +1062,12 @@ export function TreinoDetalhePage() {
                 <p className="text-sm text-muted-foreground">
                   Nenhum exercício adicionado neste treino ainda.
                 </p>
-                <Button onClick={() => setAddExOpen(true)}>
-                  <Plus className="h-4 w-4" />
-                  Adicionar Exercício
-                </Button>
+                {!isReadOnly && (
+                  <Button onClick={() => setAddExOpen(true)}>
+                    <Plus className="h-4 w-4" />
+                    Adicionar Exercício
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (
@@ -1040,51 +1091,56 @@ export function TreinoDetalhePage() {
                           {ex.grupo_muscular_principal ?? "Sem grupo muscular"}
                         </CardDescription>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <div className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-xs">
-                          <Timer className="h-3.5 w-3.5 text-primary" />
-                          <select
-                            value={restValue}
-                            onChange={(e) =>
-                              handleChangeRestPreference(
-                                ex.exercicio_id,
-                                Number(e.target.value)
-                              )
-                            }
-                            aria-label={`Descanso para ${ex.exercicio_nome}`}
-                            className="bg-transparent font-medium focus:outline-none cursor-pointer"
-                          >
-                            {REST_OPTIONS.map((opt) => (
-                              <option key={opt.seconds} value={opt.seconds}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                      {!isReadOnly && (
+                        <div className="flex items-center gap-2">
+                          <div className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-xs">
+                            <Timer className="h-3.5 w-3.5 text-primary" />
+                            <select
+                              value={restValue}
+                              onChange={(e) =>
+                                handleChangeRestPreference(
+                                  ex.exercicio_id,
+                                  Number(e.target.value)
+                                )
+                              }
+                              aria-label={`Descanso para ${ex.exercicio_nome}`}
+                              className="bg-transparent font-medium focus:outline-none cursor-pointer"
+                            >
+                              {REST_OPTIONS.map((opt) => (
+                                <option key={opt.seconds} value={opt.seconds}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
 
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => handleRemoveExecucao(ex.id)}
-                          aria-label="Remover exercício do treino"
-                        >
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </div>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => handleRemoveExecucao(ex.id)}
+                            aria-label="Remover exercício do treino"
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      )}
                     </div>
 
                     {/* Notas por exercício */}
-                    <Input
-                      value={ex.anotacoes ?? ""}
-                      onChange={(e) =>
-                        handleExecNotasChange(ex.id, e.target.value)
-                      }
-                      onBlur={(e) =>
-                        handleExecNotasBlur(ex.id, e.target.value)
-                      }
-                      placeholder="Adicionar notas do exercício..."
-                      className="h-8 text-xs bg-muted/30"
-                    />
+                    {(!isReadOnly || ex.anotacoes) && (
+                      <Input
+                        disabled={isReadOnly}
+                        value={ex.anotacoes ?? ""}
+                        onChange={(e) =>
+                          handleExecNotasChange(ex.id, e.target.value)
+                        }
+                        onBlur={(e) =>
+                          handleExecNotasBlur(ex.id, e.target.value)
+                        }
+                        placeholder="Adicionar notas do exercício..."
+                        className="h-8 text-xs bg-muted/30"
+                      />
+                    )}
                   </CardHeader>
 
                   <CardContent className="space-y-3">
@@ -1116,6 +1172,7 @@ export function TreinoDetalhePage() {
                                   serie={s}
                                   normalIndex={normalCounter}
                                   anterior={anterior}
+                                  readOnly={isReadOnly}
                                   onChangeValues={handleChangeSerie}
                                   onBlurValues={handleBlurSerie}
                                   onToggleComplete={(serie, peso, reps) =>
@@ -1139,15 +1196,17 @@ export function TreinoDetalhePage() {
                       </div>
                     )}
 
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="w-full"
-                      onClick={() => handleAddSerie(ex.id)}
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Adicionar Série
-                    </Button>
+                    {!isReadOnly && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="w-full"
+                        onClick={() => handleAddSerie(ex.id)}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Adicionar Série
+                      </Button>
+                    )}
                   </CardContent>
                 </Card>
               );
