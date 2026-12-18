@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { ApiErrorResponse, Usuario } from "../types/api";
 
 export const API_BASE_URL = (
-  process.env.EXPO_PUBLIC_API_URL || "http://54.166.255.187:3000"
+  process.env.EXPO_PUBLIC_API_URL || "https://coachappb.vercel.app"
 ).replace(/\/$/, "");
 
 const TOKEN_STORAGE_KEY = "coachapp_token";
