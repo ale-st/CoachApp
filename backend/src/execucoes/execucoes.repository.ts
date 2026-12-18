@@ -103,6 +103,50 @@ export async function findByIdAndUser(
   return result.rows[0] ?? null;
 }
 
+export async function getTreinoStatus(
+  treinoId: string,
+  usuarioId: string
+): Promise<{ id: string; concluido: boolean } | null> {
+  const res = await pool.query<{ id: string; concluido: boolean }>(
+    "SELECT id, COALESCE(concluido, FALSE) AS concluido FROM treinos WHERE id = $1 AND usuario_id = $2",
+    [treinoId, usuarioId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function getExecucaoTreinoStatus(
+  execucaoId: string,
+  usuarioId: string
+): Promise<{ id: string; concluido: boolean } | null> {
+  const res = await pool.query<{ id: string; concluido: boolean }>(
+    `
+    SELECT t.id, COALESCE(t.concluido, FALSE) AS concluido
+    FROM execucao ex
+    JOIN treinos t ON t.id = ex.treino_id
+    WHERE ex.id = $1 AND t.usuario_id = $2
+    `,
+    [execucaoId, usuarioId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function getSerieTreinoStatus(
+  serieId: string,
+  usuarioId: string
+): Promise<{ id: string; concluido: boolean } | null> {
+  const res = await pool.query<{ id: string; concluido: boolean }>(
+    `
+    SELECT t.id, COALESCE(t.concluido, FALSE) AS concluido
+    FROM series_execucao s
+    JOIN execucao ex ON ex.id = s.execucao_id
+    JOIN treinos t ON t.id = ex.treino_id
+    WHERE s.id = $1 AND t.usuario_id = $2
+    `,
+    [serieId, usuarioId]
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function treinoBelongsToUser(
   treinoId: string,
   usuarioId: string

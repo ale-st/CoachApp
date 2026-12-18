@@ -1,6 +1,8 @@
 import * as execucoesRepository from "./execucoes.repository";
 import { createAppError } from "../errors/errorHandler";
 
+const COMPLETED_WORKOUT_ERROR = "Treino já concluído não pode ser editado.";
+
 const VALID_TIPOS = new Set<execucoesRepository.TipoSerie>([
   "normal",
   "warmup",
@@ -110,12 +112,15 @@ export async function create(usuarioId: string, body: Record<string, unknown>) {
     );
   }
 
-  const ownsTreino = await execucoesRepository.treinoBelongsToUser(
+  const treinoStatus = await execucoesRepository.getTreinoStatus(
     treino_id,
     usuarioId
   );
-  if (!ownsTreino) {
+  if (!treinoStatus) {
     throw createAppError("Treino não encontrado.", 404, "TREINO_NOT_FOUND");
+  }
+  if (treinoStatus.concluido) {
+    throw createAppError(COMPLETED_WORKOUT_ERROR, 409, "TREINO_CONCLUIDO");
   }
 
   const hasEx = await execucoesRepository.exercicioExists(exercicio_id);
@@ -149,6 +154,17 @@ export async function update(
   usuarioId: string,
   body: Record<string, unknown>
 ) {
+  const execStatus = await execucoesRepository.getExecucaoTreinoStatus(
+    id,
+    usuarioId
+  );
+  if (!execStatus) {
+    throw createAppError("Execução não encontrada.", 404, "EXECUCAO_NOT_FOUND");
+  }
+  if (execStatus.concluido) {
+    throw createAppError(COMPLETED_WORKOUT_ERROR, 409, "TREINO_CONCLUIDO");
+  }
+
   const data: Parameters<typeof execucoesRepository.update>[2] = {};
 
   if (body.ordem !== undefined) {
@@ -177,6 +193,17 @@ export async function update(
 }
 
 export async function remove(id: string, usuarioId: string) {
+  const execStatus = await execucoesRepository.getExecucaoTreinoStatus(
+    id,
+    usuarioId
+  );
+  if (!execStatus) {
+    throw createAppError("Execução não encontrada.", 404, "EXECUCAO_NOT_FOUND");
+  }
+  if (execStatus.concluido) {
+    throw createAppError(COMPLETED_WORKOUT_ERROR, 409, "TREINO_CONCLUIDO");
+  }
+
   const deleted = await execucoesRepository.remove(id, usuarioId);
   if (!deleted) {
     throw createAppError("Execução não encontrada.", 404, "EXECUCAO_NOT_FOUND");
@@ -188,9 +215,15 @@ export async function addSerie(
   usuarioId: string,
   body: Record<string, unknown>
 ) {
-  const execucao = await execucoesRepository.findByIdAndUser(execucaoId, usuarioId);
-  if (!execucao) {
+  const execStatus = await execucoesRepository.getExecucaoTreinoStatus(
+    execucaoId,
+    usuarioId
+  );
+  if (!execStatus) {
     throw createAppError("Execução não encontrada.", 404, "EXECUCAO_NOT_FOUND");
+  }
+  if (execStatus.concluido) {
+    throw createAppError(COMPLETED_WORKOUT_ERROR, 409, "TREINO_CONCLUIDO");
   }
 
   const numero_serie =
@@ -225,6 +258,17 @@ export async function updateSerie(
   usuarioId: string,
   body: Record<string, unknown>
 ) {
+  const serieStatus = await execucoesRepository.getSerieTreinoStatus(
+    serieId,
+    usuarioId
+  );
+  if (!serieStatus) {
+    throw createAppError("Série não encontrada.", 404, "SERIE_NOT_FOUND");
+  }
+  if (serieStatus.concluido) {
+    throw createAppError(COMPLETED_WORKOUT_ERROR, 409, "TREINO_CONCLUIDO");
+  }
+
   const data: Parameters<typeof execucoesRepository.updateSerie>[2] = {};
 
   if (body.numero_serie !== undefined) {
@@ -257,6 +301,17 @@ export async function updateSerie(
 }
 
 export async function removeSerie(serieId: string, usuarioId: string) {
+  const serieStatus = await execucoesRepository.getSerieTreinoStatus(
+    serieId,
+    usuarioId
+  );
+  if (!serieStatus) {
+    throw createAppError("Série não encontrada.", 404, "SERIE_NOT_FOUND");
+  }
+  if (serieStatus.concluido) {
+    throw createAppError(COMPLETED_WORKOUT_ERROR, 409, "TREINO_CONCLUIDO");
+  }
+
   const deleted = await execucoesRepository.removeSerie(serieId, usuarioId);
   if (!deleted) {
     throw createAppError("Série não encontrada.", 404, "SERIE_NOT_FOUND");
