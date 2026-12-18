@@ -2,19 +2,19 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "http://54.166.255.187:3000/api/:path*"
+      "destination": "https://coachapp-88r4.onrender.com/api/:path*"
     },
     {
       "source": "/api-docs.json",
-      "destination": "http://54.166.255.187:3000/api-docs.json"
+      "destination": "https://coachapp-88r4.onrender.com/api-docs.json"
     },
     {
       "source": "/api-docs/:path*",
-      "destination": "http://54.166.255.187:3000/api-docs/:path*"
+      "destination": "https://coachapp-88r4.onrender.com/api-docs/:path*"
     },
     {
       "source": "/api-docs",
-      "destination": "http://54.166.255.187:3000/api-docs/"
+      "destination": "https://coachapp-88r4.onrender.com/api-docs/"
     },
     {
       "source": "/(.*)",
