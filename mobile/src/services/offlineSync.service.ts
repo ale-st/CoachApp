@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
+import { ApiError } from "./api";
 import * as treinosService from "./treinos.service";
 import {
   SYNC_DRAFT_PREFIX,
@@ -99,8 +100,15 @@ export async function syncAllPendingOfflineData(
           });
           delete draft.seriesUpdates[serieId];
           syncedEdits += 1;
-        } catch {
-          // Mantém pendente
+        } catch (err) {
+          if (
+            err instanceof ApiError &&
+            err.status === 409 &&
+            err.code === "TREINO_CONCLUIDO"
+          ) {
+            delete draft.seriesUpdates[serieId];
+          }
+          // Mantém pendente para outros erros
         }
       }
 
@@ -112,8 +120,15 @@ export async function syncAllPendingOfflineData(
           });
           delete draft.execucaoNotas[execId];
           syncedEdits += 1;
-        } catch {
-          // Mantém pendente
+        } catch (err) {
+          if (
+            err instanceof ApiError &&
+            err.status === 409 &&
+            err.code === "TREINO_CONCLUIDO"
+          ) {
+            delete draft.execucaoNotas[execId];
+          }
+          // Mantém pendente para outros erros
         }
       }
 
@@ -131,8 +146,16 @@ export async function syncAllPendingOfflineData(
           delete draft.anotacoes;
           delete draft.concluidoUpdate;
           syncedEdits += 1;
-        } catch {
-          // Mantém pendente
+        } catch (err) {
+          if (
+            err instanceof ApiError &&
+            err.status === 409 &&
+            err.code === "TREINO_CONCLUIDO"
+          ) {
+            delete draft.anotacoes;
+            delete draft.concluidoUpdate;
+          }
+          // Mantém pendente para outros erros
         }
       }
 

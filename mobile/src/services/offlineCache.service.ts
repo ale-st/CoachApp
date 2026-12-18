@@ -361,3 +361,29 @@ export async function countPendingOfflineItems(
   }
   return count;
 }
+
+export async function findLocalActiveWorkout(
+  userId: string
+): Promise<{ id: string; rotina_nome: string | null } | null> {
+  const offlineWorkouts = await getOfflineWorkouts(userId);
+  const offlineActive = offlineWorkouts.find((w) => !w.concluido);
+  if (offlineActive) {
+    return {
+      id: offlineActive.id,
+      rotina_nome: offlineActive.rotina_nome,
+    };
+  }
+
+  const cachedTreinos = await getCachedTreinos(userId);
+  for (const t of cachedTreinos) {
+    if (t.concluido) continue;
+    const draft = await readWorkoutDraft(t.id);
+    if (draft.concluidoUpdate?.concluido) continue;
+    return {
+      id: t.id,
+      rotina_nome: t.rotina_nome,
+    };
+  }
+
+  return null;
+}

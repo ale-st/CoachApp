@@ -38,7 +38,10 @@ import { showActiveWorkoutNotification } from "../services/notifications.service
 import {
   buildLocalOfflineWorkout,
   cacheRotinas,
+  cacheTreinos,
+  findLocalActiveWorkout,
   getCachedRotinas,
+  getOfflineWorkouts,
 } from "../services/offlineCache.service";
 import * as rotinasService from "../services/rotinas.service";
 import * as treinosService from "../services/treinos.service";
@@ -50,6 +53,10 @@ export function RotinasScreen() {
   const { user, isOnline, refreshPendingCount } = useAuth();
 
   const [rotinas, setRotinas] = useState<Rotina[]>([]);
+  const [activeTreino, setActiveTreino] = useState<{
+    id: string;
+    rotina_nome: string | null;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,12 +73,32 @@ export function RotinasScreen() {
       if (!isRefresh) setLoading(true);
       setError(null);
       try {
-        const data = await rotinasService.listRotinas();
+        const [data, treinos, offlineList] = await Promise.all([
+          rotinasService.listRotinas(),
+          treinosService.listTreinos(),
+          getOfflineWorkouts(user.id),
+        ]);
         setRotinas(data);
-        await cacheRotinas(user.id, data);
+        await Promise.all([
+          cacheRotinas(user.id, data),
+          cacheTreinos(user.id, treinos),
+        ]);
+        const offlineActive = offlineList.find((w) => !w.concluido);
+        const remoteActive = treinos.find((t) => !t.concluido);
+        setActiveTreino(
+          offlineActive
+            ? { id: offlineActive.id, rotina_nome: offlineActive.rotina_nome }
+            : remoteActive
+              ? { id: remoteActive.id, rotina_nome: remoteActive.rotina_nome }
+              : null
+        );
       } catch (err) {
-        const cached = await getCachedRotinas(user.id);
+        const [cached, localActive] = await Promise.all([
+          getCachedRotinas(user.id),
+          findLocalActiveWorkout(user.id),
+        ]);
         setRotinas(cached);
+        setActiveTreino(localActive);
         if (!isNetworkError(err)) {
           setError(
             err instanceof ApiError ? err.message : "Erro ao carregar rotinas."
@@ -161,6 +188,28 @@ export function RotinasScreen() {
 
   async function handleStartTreino(rotina: Rotina) {
     if (!user?.id) return;
+    const currentActive =
+      activeTreino ?? (await findLocalActiveWorkout(user.id));
+    if (currentActive) {
+      setActiveTreino(currentActive);
+      Alert.alert(
+        "Treino em andamento",
+        "Você já possui um treino em andamento. Finalize ou exclua o atual antes de iniciar outro.",
+        [
+          { text: "Cancelar", style: "cancel" },
+          {
+            text: "Continuar treino",
+            onPress: () =>
+              navigation.navigate("TreinoDetalhe", {
+                treinoId: currentActive.id,
+                rotinaNome: currentActive.rotina_nome ?? "Treino Livre",
+              }),
+          },
+        ]
+      );
+      return;
+    }
+
     setStartingId(rotina.id);
     setError(null);
     try {
@@ -175,6 +224,25 @@ export function RotinasScreen() {
       });
     } catch (err) {
       if (isNetworkError(err)) {
+        const localActive = await findLocalActiveWorkout(user.id);
+        if (localActive) {
+          setActiveTreino(localActive);
+          Alert.alert(
+            "Treino em andamento",
+            "Já existe um treino em andamento salvo localmente.",
+            [
+              {
+                text: "Continuar treino",
+                onPress: () =>
+                  navigation.navigate("TreinoDetalhe", {
+                    treinoId: localActive.id,
+                    rotinaNome: localActive.rotina_nome ?? "Treino Livre",
+                  }),
+              },
+            ]
+          );
+          return;
+        }
         // Inicia localmente offline usando os exercícios em cache da rotina!
         const offlineTreino = await buildLocalOfflineWorkout(user.id, rotina);
         await refreshPendingCount();
@@ -211,6 +279,37 @@ export function RotinasScreen() {
           </Text>
         </Button>
       </View>
+
+      {activeTreino && (
+        <View className="mx-4 my-1">
+          <Card className="border-primary/40 bg-primary/5">
+            <CardContent className="py-3 flex-row items-center justify-between gap-3">
+              <View className="flex-1">
+                <Text className="text-xs font-bold text-foreground">
+                  Treino em andamento
+                </Text>
+                <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+                  {activeTreino.rotina_nome ?? "Treino Livre"}
+                </Text>
+              </View>
+              <Button
+                size="sm"
+                onPress={() =>
+                  navigation.navigate("TreinoDetalhe", {
+                    treinoId: activeTreino.id,
+                    rotinaNome: activeTreino.rotina_nome ?? "Treino Livre",
+                  })
+                }
+              >
+                <Play size={13} color="#ffffff" />
+                <Text className="text-xs font-semibold text-primary-foreground">
+                  Continuar
+                </Text>
+              </Button>
+            </CardContent>
+          </Card>
+        </View>
+      )}
 
       {error && (
         <View className="mx-4 my-1 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2">
@@ -291,6 +390,7 @@ export function RotinasScreen() {
               <Button
                 size="sm"
                 className="flex-1"
+                disabled={Boolean(activeTreino)}
                 loading={startingId === item.id}
                 onPress={() => void handleStartTreino(item)}
               >
