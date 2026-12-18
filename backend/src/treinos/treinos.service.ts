@@ -153,7 +153,21 @@ export async function getResumo(id: string, usuarioId: string) {
 
   const grupoMap = new Map<string, number>();
 
-  const porExercicio = treino.execucoes.map((ex) => {
+  const porExercicio: Array<{
+    exercicio_id: string;
+    exercicio_nome: string;
+    grupo_muscular: string;
+    total_series: number;
+    total_repeticoes: number;
+    volume_kg: number;
+    maior_carga_kg: number;
+    melhor_1rm_estimado_kg: number;
+  }> = [];
+
+  for (const ex of treino.execucoes) {
+    const completedSeries = ex.series.filter((s) => Boolean(s.concluida));
+    if (completedSeries.length === 0) continue;
+
     const grupo = ex.grupo_muscular_principal ?? "Sem grupo";
     let exSeries = 0;
     let exReps = 0;
@@ -161,7 +175,7 @@ export async function getResumo(id: string, usuarioId: string) {
     let maiorCarga = 0;
     let melhor1RM = 0;
 
-    for (const s of ex.series) {
+    for (const s of completedSeries) {
       const peso = s.peso_utilizado ?? 0;
       const reps = s.repeticoes_realizadas ?? 0;
       exSeries += 1;
@@ -177,7 +191,7 @@ export async function getResumo(id: string, usuarioId: string) {
     volumeTotalKg += exVolume;
     grupoMap.set(grupo, (grupoMap.get(grupo) ?? 0) + exVolume);
 
-    return {
+    porExercicio.push({
       exercicio_id: ex.exercicio_id,
       exercicio_nome: ex.exercicio_nome,
       grupo_muscular: grupo,
@@ -186,8 +200,8 @@ export async function getResumo(id: string, usuarioId: string) {
       volume_kg: exVolume,
       maior_carga_kg: maiorCarga,
       melhor_1rm_estimado_kg: melhor1RM,
-    };
-  });
+    });
+  }
 
   const porGrupoMuscular = Array.from(grupoMap.entries())
     .map(([grupo_muscular, volume_kg]) => ({
@@ -203,7 +217,7 @@ export async function getResumo(id: string, usuarioId: string) {
     rotina_nome: treino.rotina_nome ?? "Treino Livre",
     duracao_minutos: calcDurationMinutes(treino.iniciado_em, treino.concluido_em),
     concluido: treino.concluido,
-    total_exercicios: treino.execucoes.length,
+    total_exercicios: porExercicio.length,
     total_series: totalSeries,
     total_repeticoes: totalRepeticoes,
     volume_total_kg: volumeTotalKg,

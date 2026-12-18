@@ -79,9 +79,9 @@ export async function findAllByUser(usuarioId: string): Promise<TreinoListItem[]
       t.concluido_em,
       COALESCE(t.concluido, FALSE) AS concluido,
       t.anotacoes,
-      COUNT(DISTINCT ex.id)::int AS total_exercicios,
-      COUNT(s.id)::int AS total_series,
-      COALESCE(SUM(COALESCE(s.peso_utilizado, 0) * COALESCE(s.repeticoes_realizadas, 0)), 0)::int AS volume_total_kg
+      COUNT(DISTINCT CASE WHEN COALESCE(s.concluida, FALSE) = TRUE THEN ex.id END)::int AS total_exercicios,
+      COUNT(s.id) FILTER (WHERE COALESCE(s.concluida, FALSE) = TRUE)::int AS total_series,
+      COALESCE(SUM(CASE WHEN COALESCE(s.concluida, FALSE) = TRUE THEN COALESCE(s.peso_utilizado, 0) * COALESCE(s.repeticoes_realizadas, 0) ELSE 0 END), 0)::int AS volume_total_kg
     FROM treinos t
     LEFT JOIN rotinas r ON r.id = t.rotina_id
     LEFT JOIN execucao ex ON ex.treino_id = t.id
@@ -428,7 +428,7 @@ export async function findAllRawStatsByUser(
     LEFT JOIN execucao ex ON ex.treino_id = t.id
     LEFT JOIN exercicios e ON e.id = ex.exercicio_id
     LEFT JOIN grupos_musculares gm ON gm.id = e.grupo_muscular_id
-    LEFT JOIN series_execucao s ON s.execucao_id = ex.id
+    LEFT JOIN series_execucao s ON s.execucao_id = ex.id AND COALESCE(s.concluida, FALSE) = TRUE
     WHERE t.usuario_id = $1
     ORDER BY COALESCE(t.iniciado_em, CURRENT_TIMESTAMP) DESC, t.id DESC
     `,
