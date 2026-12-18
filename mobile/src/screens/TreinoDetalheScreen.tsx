@@ -186,17 +186,17 @@ function SerieRowMobile({
       }`}
     >
       {/* Tipo / Número */}
-      <View className="w-10 items-center">
+      <View className="w-11 items-center">
         <Pressable
           disabled={readOnly}
           onPress={() =>
             onCycleType(serie, parseNumeric(pesoStr), parseNumeric(repsStr))
           }
-          className={`h-7 w-7 rounded-md border items-center justify-center ${tipoStyle.box} ${
+          className={`h-9 w-9 rounded-md border items-center justify-center ${tipoStyle.box} ${
             readOnly ? "opacity-80" : ""
           }`}
         >
-          <Text className={`text-xs font-bold ${tipoStyle.text}`}>
+          <Text className={`text-sm font-bold ${tipoStyle.text}`}>
             {tipoLabel}
           </Text>
         </Pressable>
@@ -208,8 +208,8 @@ function SerieRowMobile({
         anterior.peso_utilizado !== null &&
         anterior.repeticoes_realizadas !== null ? (
           readOnly ? (
-            <View className="px-1 py-1 rounded bg-muted/40">
-              <Text className="text-[11px] text-muted-foreground font-medium">
+            <View className="px-1.5 py-1.5 rounded bg-muted/40">
+              <Text className="text-xs text-muted-foreground font-medium">
                 {anterior.peso_utilizado}×{anterior.repeticoes_realizadas}
               </Text>
             </View>
@@ -222,9 +222,9 @@ function SerieRowMobile({
                   anterior.repeticoes_realizadas ?? 0
                 )
               }
-              className="px-1 py-1 rounded bg-muted/60"
+              className="px-1.5 py-1.5 rounded bg-muted/60"
             >
-              <Text className="text-[11px] text-muted-foreground font-medium">
+              <Text className="text-xs text-muted-foreground font-medium">
                 {anterior.peso_utilizado}×{anterior.repeticoes_realizadas}
               </Text>
             </Pressable>
@@ -247,7 +247,7 @@ function SerieRowMobile({
             onBlurValues(serie, parseNumeric(pesoStr), parseNumeric(repsStr))
           }
           keyboardType="numeric"
-          className={`h-10 rounded-md border py-0 px-1 text-center text-sm font-semibold text-foreground ${
+          className={`h-11 rounded-md border py-0 px-1 text-center text-base font-bold text-foreground ${
             readOnly
               ? serie.concluida
                 ? "border-emerald-300 bg-emerald-50/70"
@@ -277,7 +277,7 @@ function SerieRowMobile({
             onBlurValues(serie, parseNumeric(pesoStr), parseNumeric(repsStr))
           }
           keyboardType="numeric"
-          className={`h-10 rounded-md border py-0 px-1 text-center text-sm font-semibold text-foreground ${
+          className={`h-11 rounded-md border py-0 px-1 text-center text-base font-bold text-foreground ${
             readOnly
               ? serie.concluida
                 ? "border-emerald-300 bg-emerald-50/70"
@@ -295,7 +295,7 @@ function SerieRowMobile({
       </View>
 
       {/* Check + Excluir */}
-      <View className="w-20 flex-row items-center justify-end gap-1.5">
+      <View className="w-[84px] flex-row items-center justify-end gap-1.5">
         <Pressable
           disabled={readOnly}
           onPress={() =>
@@ -305,14 +305,14 @@ function SerieRowMobile({
               parseNumeric(repsStr)
             )
           }
-          className={`h-9 w-9 rounded-md border items-center justify-center ${
+          className={`h-10 w-10 rounded-md border items-center justify-center ${
             serie.concluida
               ? "border-emerald-600 bg-emerald-600"
               : "border-input bg-card"
           } ${readOnly ? "opacity-85" : ""}`}
         >
           <Check
-            size={16}
+            size={18}
             color={serie.concluida ? "#ffffff" : "#64748b"}
             strokeWidth={2.5}
           />
@@ -321,9 +321,9 @@ function SerieRowMobile({
         {!readOnly && (
           <Pressable
             onPress={() => onDelete(serie.id)}
-            className="h-9 w-7 items-center justify-center"
+            className="h-10 w-8 items-center justify-center"
           >
-            <Trash2 size={14} color="#ef4444" />
+            <Trash2 size={16} color="#ef4444" />
           </Pressable>
         )}
       </View>
@@ -377,9 +377,20 @@ export function TreinoDetalheScreen() {
   const notifiedTreinoIdRef = useRef<string | null>(null);
 
   const [addExOpen, setAddExOpen] = useState(false);
+  const [exSearch, setExSearch] = useState("");
   const [newExId, setNewExId] = useState("");
   const [newExNotas, setNewExNotas] = useState("");
   const [addingEx, setAddingEx] = useState(false);
+
+  const filteredModalExercicios = useMemo(() => {
+    const q = exSearch.trim().toLowerCase();
+    if (!q) return exercicios;
+    return exercicios.filter(
+      (ex) =>
+        ex.nome.toLowerCase().includes(q) ||
+        (ex.grupo_muscular_principal ?? "").toLowerCase().includes(q)
+    );
+  }, [exercicios, exSearch]);
 
   const loadRestPreferences = useCallback(async (execucoes: Execucao[]) => {
     const map: Record<string, number> = {};
@@ -1078,10 +1089,13 @@ export function TreinoDetalheScreen() {
               <Button
                 size="sm"
                 variant="outline"
-                onPress={() => setAddExOpen(true)}
+                onPress={() => {
+                  setExSearch("");
+                  setAddExOpen(true);
+                }}
               >
-                <Plus size={14} color="#0f172a" />
-                <Text className="text-xs font-semibold text-foreground">
+                <Plus size={16} color="#0f172a" />
+                <Text className="text-sm font-semibold text-foreground">
                   Exercício
                 </Text>
               </Button>
@@ -1090,8 +1104,8 @@ export function TreinoDetalheScreen() {
                 loading={finishingTreino}
                 onPress={() => void handleFinishTreino()}
               >
-                <CheckCircle2 size={14} color="#ffffff" />
-                <Text className="text-xs font-semibold text-primary-foreground">
+                <CheckCircle2 size={16} color="#ffffff" />
+                <Text className="text-sm font-semibold text-primary-foreground">
                   Finalizar
                 </Text>
               </Button>
@@ -1108,24 +1122,24 @@ export function TreinoDetalheScreen() {
           <CardContent className="pt-3.5 pb-3.5 flex-row">
             <View className="flex-1 gap-0.5">
               <View className="flex-row items-center gap-1">
-                <Clock size={12} color="#0d9468" />
-                <Text className="text-[11px] text-muted-foreground">
+                <Clock size={13} color="#0d9468" />
+                <Text className="text-xs text-muted-foreground">
                   Duração
                 </Text>
               </View>
-              <Text className="text-base font-bold text-foreground">
+              <Text className="text-lg font-bold text-foreground">
                 {formatSeconds(elapsedSeconds)}
               </Text>
             </View>
             <View className="flex-1 border-x border-border px-3 gap-0.5">
-              <Text className="text-[11px] text-muted-foreground">Volume</Text>
-              <Text className="text-base font-bold text-foreground">
+              <Text className="text-xs text-muted-foreground">Volume</Text>
+              <Text className="text-lg font-bold text-foreground">
                 {liveStats.completedVolume.toLocaleString("pt-BR")} kg
               </Text>
             </View>
             <View className="flex-1 pl-3 gap-0.5">
-              <Text className="text-[11px] text-muted-foreground">Séries</Text>
-              <Text className="text-base font-bold text-foreground">
+              <Text className="text-xs text-muted-foreground">Séries</Text>
+              <Text className="text-lg font-bold text-foreground">
                 {liveStats.completedSets} / {liveStats.totalSets}
               </Text>
             </View>
@@ -1175,7 +1189,7 @@ export function TreinoDetalheScreen() {
         <View className="flex-row rounded-lg bg-muted p-1">
           <Pressable
             onPress={() => void handleSwitchTab("execucao")}
-            className="flex-1 items-center py-2 rounded-md"
+            className="flex-1 items-center py-2.5 rounded-md"
             style={
               activeTab === "execucao"
                 ? {
@@ -1190,7 +1204,7 @@ export function TreinoDetalheScreen() {
             }
           >
             <Text
-              className={`text-xs font-semibold ${
+              className={`text-sm font-semibold ${
                 activeTab === "execucao"
                   ? "text-foreground"
                   : "text-muted-foreground"
@@ -1201,7 +1215,7 @@ export function TreinoDetalheScreen() {
           </Pressable>
           <Pressable
             onPress={() => void handleSwitchTab("resumo")}
-            className="flex-1 items-center py-2 rounded-md"
+            className="flex-1 items-center py-2.5 rounded-md"
             style={
               activeTab === "resumo"
                 ? {
@@ -1216,7 +1230,7 @@ export function TreinoDetalheScreen() {
             }
           >
             <Text
-              className={`text-xs font-semibold ${
+              className={`text-sm font-semibold ${
                 activeTab === "resumo"
                   ? "text-foreground"
                   : "text-muted-foreground"
@@ -1235,9 +1249,15 @@ export function TreinoDetalheScreen() {
                   Nenhum exercício adicionado neste treino ainda.
                 </Text>
                 {!isReadOnly && (
-                  <Button size="sm" onPress={() => setAddExOpen(true)}>
-                    <Plus size={14} color="#ffffff" />
-                    <Text className="text-xs font-semibold text-primary-foreground">
+                  <Button
+                    size="sm"
+                    onPress={() => {
+                      setExSearch("");
+                      setAddExOpen(true);
+                    }}
+                  >
+                    <Plus size={16} color="#ffffff" />
+                    <Text className="text-sm font-semibold text-primary-foreground">
                       Adicionar Exercício
                     </Text>
                   </Button>
@@ -1320,7 +1340,7 @@ export function TreinoDetalheScreen() {
                           );
                         }}
                         placeholder="Notas do exercício..."
-                        className={`h-10 text-sm ${
+                        className={`h-11 text-sm ${
                           isReadOnly ? "bg-muted/40" : "bg-muted/30"
                         }`}
                       />
@@ -1332,19 +1352,19 @@ export function TreinoDetalheScreen() {
                       <>
                         {/* Cabeçalho da Tabela de Séries */}
                         <View className="flex-row items-center pb-1 border-b border-border px-1.5">
-                          <Text className="w-10 text-center text-[11px] font-semibold text-muted-foreground">
+                          <Text className="w-11 text-center text-xs font-semibold text-muted-foreground">
                             Série
                           </Text>
-                          <Text className="w-20 text-center text-[11px] font-semibold text-muted-foreground">
+                          <Text className="w-20 text-center text-xs font-semibold text-muted-foreground">
                             Anterior
                           </Text>
-                          <Text className="flex-1 text-center text-[11px] font-semibold text-muted-foreground">
+                          <Text className="flex-1 text-center text-xs font-semibold text-muted-foreground">
                             kg
                           </Text>
-                          <Text className="flex-1 text-center text-[11px] font-semibold text-muted-foreground">
+                          <Text className="flex-1 text-center text-xs font-semibold text-muted-foreground">
                             Reps
                           </Text>
-                          <Text className="w-20 text-right text-[11px] font-semibold text-muted-foreground pr-2">
+                          <Text className="w-[84px] text-right text-xs font-semibold text-muted-foreground pr-2">
                             ✓
                           </Text>
                         </View>
@@ -1388,8 +1408,8 @@ export function TreinoDetalheScreen() {
                         className="mt-1"
                         onPress={() => handleAddSerie(ex.id)}
                       >
-                        <Plus size={14} color="#0f172a" />
-                        <Text className="text-xs font-semibold text-secondary-foreground">
+                        <Plus size={16} color="#0f172a" />
+                        <Text className="text-sm font-semibold text-secondary-foreground">
                           Adicionar Série
                         </Text>
                       </Button>
@@ -1603,38 +1623,57 @@ export function TreinoDetalheScreen() {
         onRequestClose={() => setAddExOpen(false)}
       >
         <View className="flex-1 bg-black/50 justify-end">
-          <Card className="rounded-b-none max-h-[80%]">
+          <Card className="rounded-b-none max-h-[90%]">
             <CardHeader>
               <CardTitle>Adicionar Exercício ao Treino</CardTitle>
             </CardHeader>
             <CardContent className="gap-3">
               <Label>Exercício *</Label>
-              <ScrollView className="max-h-48 rounded-lg border border-border p-1.5">
-                {exercicios.map((ex) => {
-                  const selected = ex.id === newExId;
-                  return (
-                    <Pressable
-                      key={ex.id}
-                      onPress={() => setNewExId(ex.id)}
-                      className={`px-3 py-2 rounded-md ${
-                        selected ? "bg-accent" : ""
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-medium ${
-                          selected
-                            ? "text-accent-foreground"
-                            : "text-foreground"
+              <Input
+                value={exSearch}
+                onChangeText={setExSearch}
+                placeholder="Buscar exercício..."
+              />
+              <ScrollView
+                className="max-h-64 rounded-lg border border-border p-1.5"
+                keyboardShouldPersistTaps="handled"
+              >
+                {filteredModalExercicios.length === 0 ? (
+                  <Text className="text-sm text-muted-foreground text-center py-6">
+                    Nenhum exercício encontrado.
+                  </Text>
+                ) : (
+                  filteredModalExercicios.map((ex) => {
+                    const selected = ex.id === newExId;
+                    return (
+                      <Pressable
+                        key={ex.id}
+                        onPress={() => setNewExId(ex.id)}
+                        className={`px-3.5 py-3.5 rounded-lg border-b border-border/50 flex-row items-center justify-between gap-2 ${
+                          selected ? "bg-accent" : ""
                         }`}
                       >
-                        {ex.nome}
-                        {ex.grupo_muscular_principal
-                          ? ` (${ex.grupo_muscular_principal})`
-                          : ""}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                        <View className="flex-1">
+                          <Text
+                            className={`text-base font-medium ${
+                              selected
+                                ? "text-accent-foreground"
+                                : "text-foreground"
+                            }`}
+                          >
+                            {ex.nome}
+                          </Text>
+                          {ex.grupo_muscular_principal ? (
+                            <Text className="text-xs text-muted-foreground mt-0.5">
+                              {ex.grupo_muscular_principal}
+                            </Text>
+                          ) : null}
+                        </View>
+                        {selected && <Check size={18} color="#0d9468" />}
+                      </Pressable>
+                    );
+                  })
+                )}
               </ScrollView>
               <View>
                 <Label>Observação (opcional)</Label>
@@ -1645,16 +1684,19 @@ export function TreinoDetalheScreen() {
                 />
               </View>
             </CardContent>
-            <CardFooter className="justify-end">
+            <CardFooter
+              className="justify-end"
+              style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+            >
               <Button
                 variant="outline"
-                size="sm"
+                size="default"
                 onPress={() => setAddExOpen(false)}
               >
                 Cancelar
               </Button>
               <Button
-                size="sm"
+                size="default"
                 loading={addingEx}
                 onPress={() => void handleAddExercicio()}
               >

@@ -20,10 +20,10 @@ const buttonVariants = cva(
         ghost: "bg-transparent",
       },
       size: {
-        default: "h-11 px-4 py-2.5",
-        sm: "h-9 px-3",
-        lg: "h-12 px-6",
-        icon: "h-9 w-9",
+        default: "h-12 px-5 py-3",
+        sm: "h-10 px-4",
+        lg: "h-14 px-6",
+        icon: "h-11 w-11",
       },
     },
     defaultVariants: {
@@ -43,10 +43,10 @@ const buttonTextVariants = cva("font-semibold", {
       ghost: "text-foreground",
     },
     size: {
-      default: "text-sm",
-      sm: "text-xs",
+      default: "text-base",
+      sm: "text-sm",
       lg: "text-base",
-      icon: "text-sm",
+      icon: "text-base",
     },
   },
   defaultVariants: {

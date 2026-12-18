@@ -251,7 +251,6 @@ export function PerfilScreen() {
                       setFotoUrlEdited(true);
                       setFotoUrl(val);
                     }}
-                    className="h-9 text-xs"
                   />
                 </View>
               </View>

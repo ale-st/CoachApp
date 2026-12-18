@@ -333,16 +333,16 @@ export function ExercicioFormScreen() {
                   value={extQuery}
                   onChangeText={setExtQuery}
                   placeholder="Ex.: supino, squat, curl..."
-                  className="flex-1 h-9 text-xs"
+                  className="flex-1"
                 />
                 <Button
-                  size="sm"
+                  size="default"
                   variant="secondary"
                   loading={extLoading}
                   onPress={() => void handleSearchExternal()}
                 >
-                  <Search size={14} color="#0f172a" />
-                  <Text className="text-xs font-semibold text-foreground">
+                  <Search size={16} color="#0f172a" />
+                  <Text className="text-sm font-semibold text-foreground">
                     Buscar
                   </Text>
                 </Button>

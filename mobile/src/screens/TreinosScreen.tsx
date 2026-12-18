@@ -1,6 +1,6 @@
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { Activity, Eye, Play, Plus, Trash2 } from "lucide-react-native";
+import { Activity, Check, Eye, Play, Plus, Trash2 } from "lucide-react-native";
 import React, { useCallback, useState } from "react";
 import {
   Alert,
@@ -12,7 +12,10 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -53,6 +56,7 @@ export function TreinosScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user, refreshPendingCount } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [treinos, setTreinos] = useState<TreinoListItem[]>([]);
   const [rotinas, setRotinas] = useState<Rotina[]>([]);
@@ -242,7 +246,7 @@ export function TreinosScreen() {
       <View className="px-4 pt-4 pb-2 flex-row items-center justify-between gap-2">
         <View className="flex-1">
           <Text className="text-2xl font-bold text-foreground">Treinos</Text>
-          <Text className="text-xs text-muted-foreground">
+          <Text className="text-sm text-muted-foreground">
             Histórico e execução offline/online
           </Text>
         </View>
@@ -256,8 +260,8 @@ export function TreinosScreen() {
             setModalOpen(true);
           }}
         >
-          <Plus size={14} color="#ffffff" />
-          <Text className="text-xs font-semibold text-primary-foreground">
+          <Plus size={16} color="#ffffff" />
+          <Text className="text-sm font-semibold text-primary-foreground">
             Iniciar
           </Text>
         </Button>
@@ -353,35 +357,35 @@ export function TreinosScreen() {
             </CardHeader>
 
             <CardContent className="gap-2">
-              <View className="flex-row rounded-lg bg-muted/60 p-2.5">
+              <View className="flex-row rounded-lg bg-muted/60 p-3">
                 <View className="flex-1 items-center">
-                  <Text className="text-[11px] text-muted-foreground">
+                  <Text className="text-xs text-muted-foreground">
                     Exercícios
                   </Text>
-                  <Text className="text-sm font-bold text-foreground">
+                  <Text className="text-base font-bold text-foreground">
                     {item.total_exercicios}
                   </Text>
                 </View>
                 <View className="flex-1 items-center border-x border-border">
-                  <Text className="text-[11px] text-muted-foreground">
+                  <Text className="text-xs text-muted-foreground">
                     Séries
                   </Text>
-                  <Text className="text-sm font-bold text-foreground">
+                  <Text className="text-base font-bold text-foreground">
                     {item.total_series}
                   </Text>
                 </View>
                 <View className="flex-1 items-center">
-                  <Text className="text-[11px] text-muted-foreground">
+                  <Text className="text-xs text-muted-foreground">
                     Volume
                   </Text>
-                  <Text className="text-sm font-bold text-foreground">
+                  <Text className="text-base font-bold text-foreground">
                     {item.volume_total_kg.toLocaleString("pt-BR")} kg
                   </Text>
                 </View>
               </View>
               {item.anotacoes && (
                 <Text
-                  className="text-xs text-muted-foreground"
+                  className="text-sm text-muted-foreground"
                   numberOfLines={2}
                 >
                   {item.anotacoes}
@@ -401,8 +405,8 @@ export function TreinosScreen() {
                   })
                 }
               >
-                <Eye size={14} color="#0f172a" />
-                <Text className="text-xs font-semibold text-foreground">
+                <Eye size={16} color="#0f172a" />
+                <Text className="text-sm font-semibold text-foreground">
                   {item.concluido ? "Visualizar" : "Continuar Treino"}
                 </Text>
               </Button>
@@ -435,15 +439,18 @@ export function TreinosScreen() {
             </CardHeader>
             <CardContent className="gap-3">
               <Label>Rotina base</Label>
-              <ScrollView className="max-h-40 rounded-lg border border-border p-1.5">
+              <ScrollView
+                className="max-h-60 rounded-lg border border-border p-1.5"
+                keyboardShouldPersistTaps="handled"
+              >
                 <Pressable
                   onPress={() => setSelectedRotinaId("")}
-                  className={`px-3 py-2 rounded-md ${
+                  className={`px-3.5 py-3.5 rounded-lg border-b border-border/50 flex-row items-center justify-between gap-2 ${
                     selectedRotinaId === "" ? "bg-accent" : ""
                   }`}
                 >
                   <Text
-                    className={`text-xs font-semibold ${
+                    className={`text-base font-semibold flex-1 ${
                       selectedRotinaId === ""
                         ? "text-accent-foreground"
                         : "text-foreground"
@@ -451,6 +458,9 @@ export function TreinosScreen() {
                   >
                     Treino Livre (sem rotina)
                   </Text>
+                  {selectedRotinaId === "" && (
+                    <Check size={18} color="#0d9468" />
+                  )}
                 </Pressable>
                 {rotinas.map((r) => {
                   const active = selectedRotinaId === r.id;
@@ -458,17 +468,23 @@ export function TreinosScreen() {
                     <Pressable
                       key={r.id}
                       onPress={() => setSelectedRotinaId(r.id)}
-                      className={`px-3 py-2 rounded-md ${
+                      className={`px-3.5 py-3.5 rounded-lg border-b border-border/50 flex-row items-center justify-between gap-2 ${
                         active ? "bg-accent" : ""
                       }`}
                     >
-                      <Text
-                        className={`text-xs font-medium ${
-                          active ? "text-accent-foreground" : "text-foreground"
-                        }`}
-                      >
-                        {r.nome} ({r.total_exercicios} exercício(s))
-                      </Text>
+                      <View className="flex-1">
+                        <Text
+                          className={`text-base font-medium ${
+                            active ? "text-accent-foreground" : "text-foreground"
+                          }`}
+                        >
+                          {r.nome}
+                        </Text>
+                        <Text className="text-xs text-muted-foreground mt-0.5">
+                          {r.total_exercicios} exercício(s)
+                        </Text>
+                      </View>
+                      {active && <Check size={18} color="#0d9468" />}
                     </Pressable>
                   );
                 })}
@@ -483,21 +499,24 @@ export function TreinosScreen() {
                 />
               </View>
             </CardContent>
-            <CardFooter className="justify-end">
+            <CardFooter
+              className="justify-end"
+              style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+            >
               <Button
                 variant="outline"
-                size="sm"
+                size="default"
                 onPress={() => setModalOpen(false)}
               >
                 Cancelar
               </Button>
               <Button
-                size="sm"
+                size="default"
                 loading={creating}
                 onPress={() => void handleStartTreino()}
               >
-                <Play size={14} color="#ffffff" />
-                <Text className="text-xs font-semibold text-primary-foreground">
+                <Play size={16} color="#ffffff" />
+                <Text className="text-base font-semibold text-primary-foreground">
                   Começar
                 </Text>
               </Button>

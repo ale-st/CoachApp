@@ -40,6 +40,8 @@ function UserTabs() {
         headerShown: false,
         tabBarActiveTintColor: "#0d9468",
         tabBarInactiveTintColor: "#64748b",
+        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        tabBarItemStyle: { paddingVertical: 4 },
       }}
     >
       <UserTab.Screen
@@ -97,6 +99,8 @@ function AdminTabs() {
         headerShown: false,
         tabBarActiveTintColor: "#0d9468",
         tabBarInactiveTintColor: "#64748b",
+        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        tabBarItemStyle: { paddingVertical: 4 },
       }}
     >
       <AdminTab.Screen

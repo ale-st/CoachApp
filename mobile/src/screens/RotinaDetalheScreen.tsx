@@ -5,8 +5,8 @@ import {
   type RouteProp,
 } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { Pencil, Play, Plus, Trash2 } from "lucide-react-native";
-import React, { useCallback, useEffect, useState } from "react";
+import { Check, Pencil, Play, Plus, Trash2 } from "lucide-react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Modal,
@@ -15,6 +15,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -50,6 +51,7 @@ export function RotinaDetalheScreen() {
   const route = useRoute<RouteProp<RootStackParamList, "RotinaDetalhe">>();
   const { rotinaId, rotinaNome } = route.params;
   const { user, isOnline, refreshPendingCount } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [rotina, setRotina] = useState<Rotina | null>(null);
   const [exercicios, setExercicios] = useState<Exercicio[]>([]);
@@ -67,7 +69,18 @@ export function RotinaDetalheScreen() {
   const [repsObj, setRepsObj] = useState("10");
   const [cargaObj, setCargaObj] = useState("");
   const [ordem, setOrdem] = useState("1");
+  const [exSearch, setExSearch] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const filteredModalExercicios = useMemo(() => {
+    const q = exSearch.trim().toLowerCase();
+    if (!q) return exercicios;
+    return exercicios.filter(
+      (ex) =>
+        ex.nome.toLowerCase().includes(q) ||
+        (ex.grupo_muscular_principal ?? "").toLowerCase().includes(q)
+    );
+  }, [exercicios, exSearch]);
 
   const loadData = useCallback(async () => {
     if (!user?.id) return;
@@ -124,6 +137,7 @@ export function RotinaDetalheScreen() {
 
   function openAdd() {
     setEditingItem(null);
+    setExSearch("");
     setExercicioId(exercicios[0]?.id ?? "");
     setSeriesObj("3");
     setRepsObj("10");
@@ -134,6 +148,7 @@ export function RotinaDetalheScreen() {
 
   function openEdit(item: ModeloDeTreino) {
     setEditingItem(item);
+    setExSearch("");
     setExercicioId(item.exercicio_id);
     setSeriesObj(String(item.series_objetivo));
     setRepsObj(String(item.repeticoes_objetivo));
@@ -303,8 +318,8 @@ export function RotinaDetalheScreen() {
             disabled={!isOnline}
             onPress={openAdd}
           >
-            <Plus size={14} color="#0f172a" />
-            <Text className="text-xs font-semibold text-foreground">
+            <Plus size={16} color="#0f172a" />
+            <Text className="text-sm font-semibold text-foreground">
               Adicionar Exercício
             </Text>
           </Button>
@@ -315,8 +330,8 @@ export function RotinaDetalheScreen() {
             loading={starting}
             onPress={() => void handleStartTreino()}
           >
-            <Play size={14} color="#ffffff" />
-            <Text className="text-xs font-semibold text-primary-foreground">
+            <Play size={16} color="#ffffff" />
+            <Text className="text-sm font-semibold text-primary-foreground">
               Iniciar Treino
             </Text>
           </Button>
@@ -413,7 +428,7 @@ export function RotinaDetalheScreen() {
         onRequestClose={() => setModalOpen(false)}
       >
         <View className="flex-1 bg-black/50 justify-end">
-          <Card className="rounded-b-none max-h-[85%]">
+          <Card className="rounded-b-none max-h-[90%]">
             <CardHeader>
               <CardTitle>
                 {editingItem ? "Editar Exercício" : "Adicionar Exercício"}
@@ -421,32 +436,51 @@ export function RotinaDetalheScreen() {
             </CardHeader>
             <CardContent className="gap-3">
               <Label>Exercício *</Label>
-              <ScrollView className="max-h-40 rounded-lg border border-border p-1.5">
-                {exercicios.map((ex) => {
-                  const selected = ex.id === exercicioId;
-                  return (
-                    <Pressable
-                      key={ex.id}
-                      onPress={() => setExercicioId(ex.id)}
-                      className={`px-3 py-2 rounded-md ${
-                        selected ? "bg-accent" : ""
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-medium ${
-                          selected
-                            ? "text-accent-foreground"
-                            : "text-foreground"
+              <Input
+                value={exSearch}
+                onChangeText={setExSearch}
+                placeholder="Buscar exercício..."
+              />
+              <ScrollView
+                className="max-h-64 rounded-lg border border-border p-1.5"
+                keyboardShouldPersistTaps="handled"
+              >
+                {filteredModalExercicios.length === 0 ? (
+                  <Text className="text-sm text-muted-foreground text-center py-6">
+                    Nenhum exercício encontrado.
+                  </Text>
+                ) : (
+                  filteredModalExercicios.map((ex) => {
+                    const selected = ex.id === exercicioId;
+                    return (
+                      <Pressable
+                        key={ex.id}
+                        onPress={() => setExercicioId(ex.id)}
+                        className={`px-3.5 py-3.5 rounded-lg border-b border-border/50 flex-row items-center justify-between gap-2 ${
+                          selected ? "bg-accent" : ""
                         }`}
                       >
-                        {ex.nome}
-                        {ex.grupo_muscular_principal
-                          ? ` (${ex.grupo_muscular_principal})`
-                          : ""}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                        <View className="flex-1">
+                          <Text
+                            className={`text-base font-medium ${
+                              selected
+                                ? "text-accent-foreground"
+                                : "text-foreground"
+                            }`}
+                          >
+                            {ex.nome}
+                          </Text>
+                          {ex.grupo_muscular_principal ? (
+                            <Text className="text-xs text-muted-foreground mt-0.5">
+                              {ex.grupo_muscular_principal}
+                            </Text>
+                          ) : null}
+                        </View>
+                        {selected && <Check size={18} color="#0d9468" />}
+                      </Pressable>
+                    );
+                  })
+                )}
               </ScrollView>
 
               <View className="flex-row gap-3">
@@ -488,16 +522,19 @@ export function RotinaDetalheScreen() {
                 </View>
               </View>
             </CardContent>
-            <CardFooter className="justify-end">
+            <CardFooter
+              className="justify-end"
+              style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+            >
               <Button
                 variant="outline"
-                size="sm"
+                size="default"
                 onPress={() => setModalOpen(false)}
               >
                 Cancelar
               </Button>
               <Button
-                size="sm"
+                size="default"
                 loading={saving}
                 onPress={() => void handleSaveItem()}
               >

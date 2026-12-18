@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils";
 
 const badgeVariants = cva(
-  "self-start rounded-full border px-2.5 py-0.5 flex-row items-center gap-1",
+  "self-start rounded-full border px-3 py-1 flex-row items-center gap-1",
   {
     variants: {
       variant: {
@@ -22,7 +22,7 @@ const badgeVariants = cva(
   }
 );
 
-const badgeTextVariants = cva("text-[11px] font-semibold", {
+const badgeTextVariants = cva("text-xs font-semibold", {
   variants: {
     variant: {
       default: "text-primary-foreground",
