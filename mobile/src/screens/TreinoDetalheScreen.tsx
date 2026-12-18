@@ -24,6 +24,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -232,11 +233,16 @@ function SerieRowMobile({
             onBlurValues(serie, parseNumeric(pesoStr), parseNumeric(repsStr))
           }
           keyboardType="numeric"
-          className={`h-8 rounded-md border text-center text-xs font-semibold text-foreground ${
+          className={`h-10 rounded-md border py-0 px-1 text-center text-sm font-semibold text-foreground ${
             serie.concluida
               ? "border-emerald-300 bg-white"
               : "border-input bg-card"
           }`}
+          style={{
+            paddingVertical: 0,
+            textAlignVertical: "center",
+            includeFontPadding: false,
+          }}
         />
       </View>
 
@@ -252,11 +258,16 @@ function SerieRowMobile({
             onBlurValues(serie, parseNumeric(pesoStr), parseNumeric(repsStr))
           }
           keyboardType="numeric"
-          className={`h-8 rounded-md border text-center text-xs font-semibold text-foreground ${
+          className={`h-10 rounded-md border py-0 px-1 text-center text-sm font-semibold text-foreground ${
             serie.concluida
               ? "border-emerald-300 bg-white"
               : "border-input bg-card"
           }`}
+          style={{
+            paddingVertical: 0,
+            textAlignVertical: "center",
+            includeFontPadding: false,
+          }}
         />
       </View>
 
@@ -270,7 +281,7 @@ function SerieRowMobile({
               parseNumeric(repsStr)
             )
           }
-          className={`h-8 w-8 rounded-md border items-center justify-center ${
+          className={`h-9 w-9 rounded-md border items-center justify-center ${
             serie.concluida
               ? "border-emerald-600 bg-emerald-600"
               : "border-input bg-card"
@@ -285,7 +296,7 @@ function SerieRowMobile({
 
         <Pressable
           onPress={() => onDelete(serie.id)}
-          className="h-8 w-7 items-center justify-center"
+          className="h-9 w-7 items-center justify-center"
         >
           <Trash2 size={14} color="#ef4444" />
         </Pressable>
@@ -300,6 +311,7 @@ export function TreinoDetalheScreen() {
   const route = useRoute<RouteProp<RootStackParamList, "TreinoDetalhe">>();
   const { treinoId, rotinaNome } = route.params;
   const { user, refreshPendingCount } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const {
     syncState,
@@ -977,7 +989,9 @@ export function TreinoDetalheScreen() {
         contentContainerStyle={{
           padding: 16,
           gap: 14,
-          paddingBottom: restTimer ? 110 : 28,
+          paddingBottom: restTimer
+            ? Math.max(insets.bottom, 12) + 128
+            : Math.max(insets.bottom, 16) + 16,
         }}
         keyboardShouldPersistTaps="handled"
       >
@@ -1233,7 +1247,7 @@ export function TreinoDetalheScreen() {
                         );
                       }}
                       placeholder="Notas do exercício..."
-                      className="h-8 text-xs bg-muted/30"
+                      className="h-10 text-sm bg-muted/30"
                     />
                   </CardHeader>
 
@@ -1388,102 +1402,111 @@ export function TreinoDetalheScreen() {
 
       {/* Barra Flutuante do Timer de Descanso */}
       {restTimer && (
-        <View className="absolute bottom-3 left-3 right-3 rounded-xl border border-border bg-card shadow-lg overflow-hidden">
-          <View className="h-1.5 w-full bg-secondary">
-            <View
-              className={`h-full ${
-                restTimer.finished ? "bg-emerald-500" : "bg-primary"
-              }`}
-              style={{
-                width: `${
-                  restTimer.totalSeconds > 0
-                    ? Math.min(
-                        100,
-                        (restTimer.remainingSeconds / restTimer.totalSeconds) *
-                          100
-                      )
-                    : 0
-                }%`,
-              }}
-            />
-          </View>
-          <View className="flex-row items-center justify-between p-3 gap-2">
-            <View className="flex-row items-center gap-2.5 flex-1">
-              <View
-                className={`h-9 w-9 rounded-lg items-center justify-center ${
-                  restTimer.finished ? "bg-emerald-100" : "bg-accent"
-                }`}
-              >
-                <Timer size={18} color="#0d9468" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-sm font-bold text-foreground">
-                  {restTimer.finished
-                    ? "Descanso concluído!"
-                    : `Descanso · ${formatSeconds(restTimer.remainingSeconds)}`}
-                </Text>
-                <Text
-                  className="text-xs text-muted-foreground"
-                  numberOfLines={1}
+        <View
+          className="absolute left-3 right-3 rounded-2xl border border-border bg-card shadow-lg"
+          style={{
+            bottom: Math.max(insets.bottom, 12) + 8,
+            elevation: 8,
+          }}
+        >
+          <View className="p-3 gap-2.5">
+            <View className="flex-row items-center justify-between gap-2">
+              <View className="flex-row items-center gap-2.5 flex-1">
+                <View
+                  className={`h-9 w-9 rounded-lg items-center justify-center ${
+                    restTimer.finished ? "bg-emerald-100" : "bg-accent"
+                  }`}
                 >
-                  {restTimer.exercicioNome}
-                </Text>
+                  <Timer size={18} color="#0d9468" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-sm font-bold text-foreground">
+                    {restTimer.finished
+                      ? "Descanso concluído!"
+                      : `Descanso · ${formatSeconds(restTimer.remainingSeconds)}`}
+                  </Text>
+                  <Text
+                    className="text-xs text-muted-foreground"
+                    numberOfLines={1}
+                  >
+                    {restTimer.exercicioNome}
+                  </Text>
+                </View>
+              </View>
+
+              <View className="flex-row items-center gap-1.5">
+                {!restTimer.finished && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onPress={() => {
+                        const next = Math.max(0, restTimer.remainingSeconds - 15);
+                        setRestTimer({
+                          ...restTimer,
+                          remainingSeconds: next,
+                          finished: next <= 0,
+                        });
+                        void scheduleRestTimerNotification(
+                          next,
+                          restTimer.exercicioNome
+                        );
+                      }}
+                    >
+                      -15s
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onPress={() => {
+                        const next = restTimer.remainingSeconds + 15;
+                        setRestTimer({
+                          ...restTimer,
+                          totalSeconds: Math.max(restTimer.totalSeconds, next),
+                          remainingSeconds: next,
+                        });
+                        void scheduleRestTimerNotification(
+                          next,
+                          restTimer.exercicioNome
+                        );
+                      }}
+                    >
+                      +15s
+                    </Button>
+                  </>
+                )}
+                <Button
+                  size="sm"
+                  onPress={() => {
+                    setRestTimer(null);
+                    void cancelRestTimerNotification();
+                  }}
+                >
+                  <SkipForward size={14} color="#ffffff" />
+                  <Text className="text-xs font-semibold text-primary-foreground">
+                    {restTimer.finished ? "Fechar" : "Pular"}
+                  </Text>
+                </Button>
               </View>
             </View>
 
-            <View className="flex-row items-center gap-1.5">
-              {!restTimer.finished && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onPress={() => {
-                      const next = Math.max(0, restTimer.remainingSeconds - 15);
-                      setRestTimer({
-                        ...restTimer,
-                        remainingSeconds: next,
-                        finished: next <= 0,
-                      });
-                      void scheduleRestTimerNotification(
-                        next,
-                        restTimer.exercicioNome
-                      );
-                    }}
-                  >
-                    -15s
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onPress={() => {
-                      const next = restTimer.remainingSeconds + 15;
-                      setRestTimer({
-                        ...restTimer,
-                        totalSeconds: Math.max(restTimer.totalSeconds, next),
-                        remainingSeconds: next,
-                      });
-                      void scheduleRestTimerNotification(
-                        next,
-                        restTimer.exercicioNome
-                      );
-                    }}
-                  >
-                    +15s
-                  </Button>
-                </>
-              )}
-              <Button
-                size="sm"
-                onPress={() => {
-                  setRestTimer(null);
-                  void cancelRestTimerNotification();
+            <View className="h-2 w-full rounded-full bg-secondary overflow-hidden">
+              <View
+                className={`h-full rounded-full ${
+                  restTimer.finished ? "bg-emerald-500" : "bg-primary"
+                }`}
+                style={{
+                  width: `${
+                    restTimer.totalSeconds > 0
+                      ? Math.min(
+                          100,
+                          (restTimer.remainingSeconds / restTimer.totalSeconds) *
+                            100
+                        )
+                      : 0
+                  }%`,
                 }}
-              >
-                <SkipForward size={14} color="#ffffff" />
-                <Text className="text-xs font-semibold text-primary-foreground">
-                  {restTimer.finished ? "Fechar" : "Pular"}
-                </Text>
-              </Button>
+              />
             </View>
           </View>
         </View>
