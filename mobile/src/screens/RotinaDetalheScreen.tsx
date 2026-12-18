@@ -1,4 +1,9 @@
-import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
+import {
+  useFocusEffect,
+  useNavigation,
+  useRoute,
+  type RouteProp,
+} from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Pencil, Play, Plus, Trash2 } from "lucide-react-native";
 import React, { useCallback, useEffect, useState } from "react";
@@ -29,8 +34,11 @@ import * as exerciciosService from "../services/exercicios.service";
 import { showActiveWorkoutNotification } from "../services/notifications.service";
 import {
   buildLocalOfflineWorkout,
+  cacheTreinos,
+  findLocalActiveWorkout,
   getCachedExercicios,
   getCachedRotinas,
+  getOfflineWorkouts,
 } from "../services/offlineCache.service";
 import * as rotinasService from "../services/rotinas.service";
 import * as treinosService from "../services/treinos.service";
@@ -45,6 +53,10 @@ export function RotinaDetalheScreen() {
 
   const [rotina, setRotina] = useState<Rotina | null>(null);
   const [exercicios, setExercicios] = useState<Exercicio[]>([]);
+  const [activeTreino, setActiveTreino] = useState<{
+    id: string;
+    rotina_nome: string | null;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
 
@@ -61,21 +73,35 @@ export function RotinaDetalheScreen() {
     if (!user?.id) return;
     setLoading(true);
     try {
-      const [rot, exs] = await Promise.all([
+      const [rot, exs, treinos, offlineList] = await Promise.all([
         rotinasService.getRotinaById(rotinaId),
         exerciciosService.listExercicios(),
+        treinosService.listTreinos(),
+        getOfflineWorkouts(user.id),
       ]);
       setRotina(rot);
       setExercicios(exs);
+      await cacheTreinos(user.id, treinos);
+      const offlineActive = offlineList.find((w) => !w.concluido);
+      const remoteActive = treinos.find((t) => !t.concluido);
+      setActiveTreino(
+        offlineActive
+          ? { id: offlineActive.id, rotina_nome: offlineActive.rotina_nome }
+          : remoteActive
+            ? { id: remoteActive.id, rotina_nome: remoteActive.rotina_nome }
+            : null
+      );
       navigation.setOptions({ title: rot.nome });
     } catch {
-      const [cachedRots, cachedExs] = await Promise.all([
+      const [cachedRots, cachedExs, localActive] = await Promise.all([
         getCachedRotinas(user.id),
         getCachedExercicios(),
+        findLocalActiveWorkout(user.id),
       ]);
       const found = cachedRots.find((r) => r.id === rotinaId) ?? null;
       setRotina(found);
       setExercicios(cachedExs);
+      setActiveTreino(localActive);
       if (found || rotinaNome) {
         navigation.setOptions({ title: found?.nome ?? rotinaNome });
       }
@@ -88,8 +114,13 @@ export function RotinaDetalheScreen() {
     if (rotinaNome) {
       navigation.setOptions({ title: rotinaNome });
     }
-    void loadData();
-  }, [loadData, navigation, rotinaNome]);
+  }, [navigation, rotinaNome]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadData();
+    }, [loadData])
+  );
 
   function openAdd() {
     setEditingItem(null);
@@ -169,6 +200,28 @@ export function RotinaDetalheScreen() {
 
   async function handleStartTreino() {
     if (!rotina || !user?.id) return;
+    const currentActive =
+      activeTreino ?? (await findLocalActiveWorkout(user.id));
+    if (currentActive) {
+      setActiveTreino(currentActive);
+      Alert.alert(
+        "Treino em andamento",
+        "Você já possui um treino em andamento. Finalize ou exclua o atual antes de iniciar outro.",
+        [
+          { text: "Cancelar", style: "cancel" },
+          {
+            text: "Continuar treino",
+            onPress: () =>
+              navigation.navigate("TreinoDetalhe", {
+                treinoId: currentActive.id,
+                rotinaNome: currentActive.rotina_nome ?? "Treino Livre",
+              }),
+          },
+        ]
+      );
+      return;
+    }
+
     setStarting(true);
     try {
       const treino = await treinosService.createTreino({
@@ -182,6 +235,25 @@ export function RotinaDetalheScreen() {
       });
     } catch (err) {
       if (isNetworkError(err)) {
+        const localActive = await findLocalActiveWorkout(user.id);
+        if (localActive) {
+          setActiveTreino(localActive);
+          Alert.alert(
+            "Treino em andamento",
+            "Já existe um treino em andamento salvo localmente.",
+            [
+              {
+                text: "Continuar treino",
+                onPress: () =>
+                  navigation.navigate("TreinoDetalhe", {
+                    treinoId: localActive.id,
+                    rotinaNome: localActive.rotina_nome ?? "Treino Livre",
+                  }),
+              },
+            ]
+          );
+          return;
+        }
         const offlineTreino = await buildLocalOfflineWorkout(user.id, rotina);
         await refreshPendingCount();
         await showActiveWorkoutNotification(offlineTreino.id, rotina.nome);
@@ -239,6 +311,7 @@ export function RotinaDetalheScreen() {
           <Button
             size="sm"
             className="flex-1"
+            disabled={Boolean(activeTreino)}
             loading={starting}
             onPress={() => void handleStartTreino()}
           >
@@ -248,6 +321,35 @@ export function RotinaDetalheScreen() {
             </Text>
           </Button>
         </View>
+
+        {activeTreino && (
+          <Card className="border-primary/40 bg-primary/5">
+            <CardContent className="py-3 flex-row items-center justify-between gap-3">
+              <View className="flex-1">
+                <Text className="text-xs font-bold text-foreground">
+                  Treino em andamento
+                </Text>
+                <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+                  {activeTreino.rotina_nome ?? "Treino Livre"}
+                </Text>
+              </View>
+              <Button
+                size="sm"
+                onPress={() =>
+                  navigation.navigate("TreinoDetalhe", {
+                    treinoId: activeTreino.id,
+                    rotinaNome: activeTreino.rotina_nome ?? "Treino Livre",
+                  })
+                }
+              >
+                <Play size={13} color="#ffffff" />
+                <Text className="text-xs font-semibold text-primary-foreground">
+                  Continuar
+                </Text>
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
         {rotina.itens.length === 0 ? (
           <Card>

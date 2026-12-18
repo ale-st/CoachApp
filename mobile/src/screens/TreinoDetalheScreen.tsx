@@ -127,6 +127,7 @@ function SerieRowMobile({
   serie,
   normalIndex,
   anterior,
+  readOnly = false,
   onChangeValues,
   onBlurValues,
   onToggleComplete,
@@ -137,6 +138,7 @@ function SerieRowMobile({
   serie: SerieExecucao;
   normalIndex: number;
   anterior?: SerieAnterior;
+  readOnly?: boolean;
   onChangeValues: (serie: SerieExecucao, peso: number, reps: number) => void;
   onBlurValues: (serie: SerieExecucao, peso: number, reps: number) => void;
   onToggleComplete: (serie: SerieExecucao, peso: number, reps: number) => void;
@@ -186,10 +188,13 @@ function SerieRowMobile({
       {/* Tipo / Número */}
       <View className="w-10 items-center">
         <Pressable
+          disabled={readOnly}
           onPress={() =>
             onCycleType(serie, parseNumeric(pesoStr), parseNumeric(repsStr))
           }
-          className={`h-7 w-7 rounded-md border items-center justify-center ${tipoStyle.box}`}
+          className={`h-7 w-7 rounded-md border items-center justify-center ${tipoStyle.box} ${
+            readOnly ? "opacity-80" : ""
+          }`}
         >
           <Text className={`text-xs font-bold ${tipoStyle.text}`}>
             {tipoLabel}
@@ -202,20 +207,28 @@ function SerieRowMobile({
         {anterior &&
         anterior.peso_utilizado !== null &&
         anterior.repeticoes_realizadas !== null ? (
-          <Pressable
-            onPress={() =>
-              onApplyPrevious(
-                serie,
-                anterior.peso_utilizado ?? 0,
-                anterior.repeticoes_realizadas ?? 0
-              )
-            }
-            className="px-1 py-1 rounded bg-muted/60"
-          >
-            <Text className="text-[11px] text-muted-foreground font-medium">
-              {anterior.peso_utilizado}×{anterior.repeticoes_realizadas}
-            </Text>
-          </Pressable>
+          readOnly ? (
+            <View className="px-1 py-1 rounded bg-muted/40">
+              <Text className="text-[11px] text-muted-foreground font-medium">
+                {anterior.peso_utilizado}×{anterior.repeticoes_realizadas}
+              </Text>
+            </View>
+          ) : (
+            <Pressable
+              onPress={() =>
+                onApplyPrevious(
+                  serie,
+                  anterior.peso_utilizado ?? 0,
+                  anterior.repeticoes_realizadas ?? 0
+                )
+              }
+              className="px-1 py-1 rounded bg-muted/60"
+            >
+              <Text className="text-[11px] text-muted-foreground font-medium">
+                {anterior.peso_utilizado}×{anterior.repeticoes_realizadas}
+              </Text>
+            </Pressable>
+          )
         ) : (
           <Text className="text-xs text-muted-foreground">—</Text>
         )}
@@ -224,6 +237,7 @@ function SerieRowMobile({
       {/* kg */}
       <View className="flex-1 px-1">
         <TextInput
+          editable={!readOnly}
           value={pesoStr}
           onChangeText={(raw) => {
             setPesoStr(raw);
@@ -234,9 +248,13 @@ function SerieRowMobile({
           }
           keyboardType="numeric"
           className={`h-10 rounded-md border py-0 px-1 text-center text-sm font-semibold text-foreground ${
-            serie.concluida
-              ? "border-emerald-300 bg-white"
-              : "border-input bg-card"
+            readOnly
+              ? serie.concluida
+                ? "border-emerald-300 bg-emerald-50/70"
+                : "border-input bg-muted/40"
+              : serie.concluida
+                ? "border-emerald-300 bg-white"
+                : "border-input bg-card"
           }`}
           style={{
             paddingVertical: 0,
@@ -249,6 +267,7 @@ function SerieRowMobile({
       {/* Reps */}
       <View className="flex-1 px-1">
         <TextInput
+          editable={!readOnly}
           value={repsStr}
           onChangeText={(raw) => {
             setRepsStr(raw);
@@ -259,9 +278,13 @@ function SerieRowMobile({
           }
           keyboardType="numeric"
           className={`h-10 rounded-md border py-0 px-1 text-center text-sm font-semibold text-foreground ${
-            serie.concluida
-              ? "border-emerald-300 bg-white"
-              : "border-input bg-card"
+            readOnly
+              ? serie.concluida
+                ? "border-emerald-300 bg-emerald-50/70"
+                : "border-input bg-muted/40"
+              : serie.concluida
+                ? "border-emerald-300 bg-white"
+                : "border-input bg-card"
           }`}
           style={{
             paddingVertical: 0,
@@ -274,6 +297,7 @@ function SerieRowMobile({
       {/* Check + Excluir */}
       <View className="w-20 flex-row items-center justify-end gap-1.5">
         <Pressable
+          disabled={readOnly}
           onPress={() =>
             onToggleComplete(
               serie,
@@ -285,7 +309,7 @@ function SerieRowMobile({
             serie.concluida
               ? "border-emerald-600 bg-emerald-600"
               : "border-input bg-card"
-          }`}
+          } ${readOnly ? "opacity-85" : ""}`}
         >
           <Check
             size={16}
@@ -294,12 +318,14 @@ function SerieRowMobile({
           />
         </Pressable>
 
-        <Pressable
-          onPress={() => onDelete(serie.id)}
-          className="h-9 w-7 items-center justify-center"
-        >
-          <Trash2 size={14} color="#ef4444" />
-        </Pressable>
+        {!readOnly && (
+          <Pressable
+            onPress={() => onDelete(serie.id)}
+            className="h-9 w-7 items-center justify-center"
+          >
+            <Trash2 size={14} color="#ef4444" />
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -580,7 +606,7 @@ export function TreinoDetalheScreen() {
   }
 
   async function handleFinishTreino() {
-    if (!treino || !user?.id) return;
+    if (!treino || treino.concluido || !user?.id) return;
     setFinishingTreino(true);
     setError(null);
     const nowIso = new Date().toISOString();
@@ -649,7 +675,7 @@ export function TreinoDetalheScreen() {
   }
 
   async function handleAddExercicio() {
-    if (!treino || !newExId || !user?.id) return;
+    if (!treino || treino.concluido || !newExId || !user?.id) return;
     setAddingEx(true);
     const chosenEx = exercicios.find((e) => e.id === newExId);
 
@@ -718,7 +744,7 @@ export function TreinoDetalheScreen() {
   }
 
   function handleRemoveExecucao(execId: string) {
-    if (!treino) return;
+    if (!treino || treino.concluido) return;
     Alert.alert("Remover exercício", "Remover este exercício do treino?", [
       { text: "Cancelar", style: "cancel" },
       {
@@ -749,7 +775,7 @@ export function TreinoDetalheScreen() {
   }
 
   function handleAddSerie(execId: string) {
-    if (!treino) return;
+    if (!treino || treino.concluido) return;
     const exec = treino.execucoes.find((item) => item.id === execId);
     if (!exec) return;
 
@@ -837,6 +863,7 @@ export function TreinoDetalheScreen() {
   }
 
   function handleChangeSerie(serie: SerieExecucao, peso: number, reps: number) {
+    if (treino?.concluido) return;
     const next = applyLocalSeriePatch(serie.id, {
       peso_utilizado: peso,
       repeticoes_realizadas: reps,
@@ -855,6 +882,7 @@ export function TreinoDetalheScreen() {
   }
 
   function handleBlurSerie(serie: SerieExecucao, peso: number, reps: number) {
+    if (treino?.concluido) return;
     const next = applyLocalSeriePatch(serie.id, {
       peso_utilizado: peso,
       repeticoes_realizadas: reps,
@@ -879,6 +907,7 @@ export function TreinoDetalheScreen() {
     peso: number,
     reps: number
   ) {
+    if (treino?.concluido) return;
     const nextConcluida = !serie.concluida;
     const next = applyLocalSeriePatch(serie.id, {
       peso_utilizado: peso,
@@ -903,6 +932,7 @@ export function TreinoDetalheScreen() {
   }
 
   function handleCycleType(serie: SerieExecucao, peso: number, reps: number) {
+    if (treino?.concluido) return;
     const idx = SET_TYPE_CYCLE.indexOf(serie.tipo ?? "normal");
     const nextTipo = SET_TYPE_CYCLE[(idx + 1) % SET_TYPE_CYCLE.length];
     const next = applyLocalSeriePatch(serie.id, {
@@ -928,6 +958,7 @@ export function TreinoDetalheScreen() {
     peso: number,
     reps: number
   ) {
+    if (treino?.concluido) return;
     const next = applyLocalSeriePatch(serie.id, {
       peso_utilizado: peso,
       repeticoes_realizadas: reps,
@@ -946,6 +977,7 @@ export function TreinoDetalheScreen() {
   }
 
   function handleDeleteSerie(serieId: string) {
+    if (treino?.concluido) return;
     void deleteSerieOptimistic(serieId, (removedId) => {
       if (!treino) return null;
       const next: TreinoDetalhe = {
@@ -980,6 +1012,8 @@ export function TreinoDetalheScreen() {
     );
   }
 
+  const isReadOnly = Boolean(treino.concluido);
+
   return (
     <View className="flex-1 bg-background">
       <OfflineBanner />
@@ -1002,6 +1036,7 @@ export function TreinoDetalheScreen() {
               variant={treino.concluido ? "success" : "secondary"}
               label={treino.concluido ? "Concluído" : "Em andamento"}
             />
+            {isReadOnly && <Badge variant="outline" label="Somente leitura" />}
 
             {syncState === "offline" && (
               <Badge variant="warning">
@@ -1037,18 +1072,18 @@ export function TreinoDetalheScreen() {
             )}
           </View>
 
-          <View className="flex-row gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onPress={() => setAddExOpen(true)}
-            >
-              <Plus size={14} color="#0f172a" />
-              <Text className="text-xs font-semibold text-foreground">
-                Exercício
-              </Text>
-            </Button>
-            {!treino.concluido && (
+          {!isReadOnly && (
+            <View className="flex-row gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => setAddExOpen(true)}
+              >
+                <Plus size={14} color="#0f172a" />
+                <Text className="text-xs font-semibold text-foreground">
+                  Exercício
+                </Text>
+              </Button>
               <Button
                 size="sm"
                 loading={finishingTreino}
@@ -1059,8 +1094,8 @@ export function TreinoDetalheScreen() {
                   Finalizar
                 </Text>
               </Button>
-            )}
-          </View>
+            </View>
+          )}
         </View>
 
         {lastError && (
@@ -1101,27 +1136,36 @@ export function TreinoDetalheScreen() {
           <CardContent className="pt-3 gap-1.5">
             <View className="flex-row justify-between items-center">
               <Label className="mb-0">Anotações do Treino</Label>
-              <Text className="text-[11px] text-muted-foreground">
-                Auto-save
-              </Text>
+              {!isReadOnly && (
+                <Text className="text-[11px] text-muted-foreground">
+                  Auto-save
+                </Text>
+              )}
             </View>
             <Textarea
+              editable={!isReadOnly}
               value={anotacoes}
               onChangeText={(val) => {
+                if (treino.concluido) return;
                 setAnotacoes(val);
                 const next = { ...treino, anotacoes: val.trim() || null };
                 setTreino(next);
                 void queueAnotacoesUpdate(val.trim() || null, false, next);
               }}
               onBlur={() => {
+                if (treino.concluido) return;
                 const next = {
                   ...treino,
                   anotacoes: anotacoes.trim() || null,
                 };
                 void queueAnotacoesUpdate(anotacoes.trim() || null, true, next);
               }}
-              placeholder="Sensação de fadiga, ajustes..."
-              className="min-h-[56px]"
+              placeholder={
+                isReadOnly
+                  ? "Sem anotações registradas."
+                  : "Sensação de fadiga, ajustes..."
+              }
+              className={`min-h-[56px] ${isReadOnly ? "bg-muted/40" : ""}`}
             />
           </CardContent>
         </Card>
@@ -1169,12 +1213,14 @@ export function TreinoDetalheScreen() {
                 <Text className="text-sm text-muted-foreground text-center">
                   Nenhum exercício adicionado neste treino ainda.
                 </Text>
-                <Button size="sm" onPress={() => setAddExOpen(true)}>
-                  <Plus size={14} color="#ffffff" />
-                  <Text className="text-xs font-semibold text-primary-foreground">
-                    Adicionar Exercício
-                  </Text>
-                </Button>
+                {!isReadOnly && (
+                  <Button size="sm" onPress={() => setAddExOpen(true)}>
+                    <Plus size={14} color="#ffffff" />
+                    <Text className="text-xs font-semibold text-primary-foreground">
+                      Adicionar Exercício
+                    </Text>
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (
@@ -1198,57 +1244,66 @@ export function TreinoDetalheScreen() {
                           {ex.grupo_muscular_principal ?? "Sem grupo muscular"}
                         </CardDescription>
                       </View>
-                      <View className="flex-row items-center gap-1.5">
-                        <Pressable
-                          onPress={() =>
-                            void handleCycleRestOption(ex.exercicio_id)
-                          }
-                          className="flex-row items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1"
-                        >
-                          <Timer size={13} color="#0d9468" />
-                          <Text className="text-[11px] font-semibold text-foreground">
-                            {restLabel}
-                          </Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => handleRemoveExecucao(ex.id)}
-                          className="p-1.5"
-                        >
-                          <Trash2 size={16} color="#ef4444" />
-                        </Pressable>
-                      </View>
+                      {!isReadOnly && (
+                        <View className="flex-row items-center gap-1.5">
+                          <Pressable
+                            onPress={() =>
+                              void handleCycleRestOption(ex.exercicio_id)
+                            }
+                            className="flex-row items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1"
+                          >
+                            <Timer size={13} color="#0d9468" />
+                            <Text className="text-[11px] font-semibold text-foreground">
+                              {restLabel}
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => handleRemoveExecucao(ex.id)}
+                            className="p-1.5"
+                          >
+                            <Trash2 size={16} color="#ef4444" />
+                          </Pressable>
+                        </View>
+                      )}
                     </View>
 
-                    <Input
-                      value={ex.anotacoes ?? ""}
-                      onChangeText={(val) => {
-                        const next: TreinoDetalhe = {
-                          ...treino,
-                          execucoes: treino.execucoes.map((item) =>
-                            item.id === ex.id
-                              ? { ...item, anotacoes: val || null }
-                              : item
-                          ),
-                        };
-                        setTreino(next);
-                        void queueExecucaoNotasUpdate(
-                          ex.id,
-                          val.trim() || null,
-                          false,
-                          next
-                        );
-                      }}
-                      onBlur={() => {
-                        void queueExecucaoNotasUpdate(
-                          ex.id,
-                          ex.anotacoes?.trim() || null,
-                          true,
-                          treino
-                        );
-                      }}
-                      placeholder="Notas do exercício..."
-                      className="h-10 text-sm bg-muted/30"
-                    />
+                    {(!isReadOnly || ex.anotacoes) && (
+                      <Input
+                        editable={!isReadOnly}
+                        value={ex.anotacoes ?? ""}
+                        onChangeText={(val) => {
+                          if (treino.concluido) return;
+                          const next: TreinoDetalhe = {
+                            ...treino,
+                            execucoes: treino.execucoes.map((item) =>
+                              item.id === ex.id
+                                ? { ...item, anotacoes: val || null }
+                                : item
+                            ),
+                          };
+                          setTreino(next);
+                          void queueExecucaoNotasUpdate(
+                            ex.id,
+                            val.trim() || null,
+                            false,
+                            next
+                          );
+                        }}
+                        onBlur={() => {
+                          if (treino.concluido) return;
+                          void queueExecucaoNotasUpdate(
+                            ex.id,
+                            ex.anotacoes?.trim() || null,
+                            true,
+                            treino
+                          );
+                        }}
+                        placeholder="Notas do exercício..."
+                        className={`h-10 text-sm ${
+                          isReadOnly ? "bg-muted/40" : "bg-muted/30"
+                        }`}
+                      />
+                    )}
                   </CardHeader>
 
                   <CardContent className="gap-2">
@@ -1284,6 +1339,7 @@ export function TreinoDetalheScreen() {
                               serie={s}
                               normalIndex={normalCounter}
                               anterior={anterior}
+                              readOnly={isReadOnly}
                               onChangeValues={handleChangeSerie}
                               onBlurValues={handleBlurSerie}
                               onToggleComplete={(serie, peso, reps) =>
@@ -1304,17 +1360,19 @@ export function TreinoDetalheScreen() {
                       </>
                     )}
 
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="mt-1"
-                      onPress={() => handleAddSerie(ex.id)}
-                    >
-                      <Plus size={14} color="#0f172a" />
-                      <Text className="text-xs font-semibold text-secondary-foreground">
-                        Adicionar Série
-                      </Text>
-                    </Button>
+                    {!isReadOnly && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="mt-1"
+                        onPress={() => handleAddSerie(ex.id)}
+                      >
+                        <Plus size={14} color="#0f172a" />
+                        <Text className="text-xs font-semibold text-secondary-foreground">
+                          Adicionar Série
+                        </Text>
+                      </Button>
+                    )}
                   </CardContent>
                 </Card>
               );

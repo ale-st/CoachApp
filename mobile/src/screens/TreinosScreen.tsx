@@ -37,6 +37,7 @@ import {
   buildLocalOfflineWorkout,
   cacheRotinas,
   cacheTreinos,
+  findLocalActiveWorkout,
   getCachedRotinas,
   getCachedTreinos,
   getOfflineWorkouts,
@@ -112,8 +113,32 @@ export function TreinosScreen() {
     }, [loadData])
   );
 
+  const activeTreino = treinos.find((t) => !t.concluido) ?? null;
+
   async function handleStartTreino() {
     if (!user?.id) return;
+    const currentActive =
+      activeTreino ?? (await findLocalActiveWorkout(user.id));
+    if (currentActive) {
+      setModalOpen(false);
+      Alert.alert(
+        "Treino em andamento",
+        "Você já possui um treino em andamento. Finalize ou exclua o atual antes de iniciar outro.",
+        [
+          { text: "Cancelar", style: "cancel" },
+          {
+            text: "Continuar treino",
+            onPress: () =>
+              navigation.navigate("TreinoDetalhe", {
+                treinoId: currentActive.id,
+                rotinaNome: currentActive.rotina_nome ?? "Treino Livre",
+              }),
+          },
+        ]
+      );
+      return;
+    }
+
     setCreating(true);
     const chosenRotina =
       rotinas.find((r) => r.id === selectedRotinaId) ?? null;
@@ -135,6 +160,25 @@ export function TreinosScreen() {
       });
     } catch (err) {
       if (isNetworkError(err)) {
+        const localActive = await findLocalActiveWorkout(user.id);
+        if (localActive) {
+          setModalOpen(false);
+          Alert.alert(
+            "Treino em andamento",
+            "Já existe um treino em andamento salvo localmente.",
+            [
+              {
+                text: "Continuar treino",
+                onPress: () =>
+                  navigation.navigate("TreinoDetalhe", {
+                    treinoId: localActive.id,
+                    rotinaNome: localActive.rotina_nome ?? "Treino Livre",
+                  }),
+              },
+            ]
+          );
+          return;
+        }
         const offlineTreino = await buildLocalOfflineWorkout(
           user.id,
           chosenRotina,
@@ -204,7 +248,9 @@ export function TreinosScreen() {
         </View>
         <Button
           size="sm"
+          disabled={Boolean(activeTreino)}
           onPress={() => {
+            if (activeTreino) return;
             setSelectedRotinaId("");
             setAnotacoes("");
             setModalOpen(true);
@@ -216,6 +262,37 @@ export function TreinosScreen() {
           </Text>
         </Button>
       </View>
+
+      {activeTreino && (
+        <View className="mx-4 my-1">
+          <Card className="border-primary/40 bg-primary/5">
+            <CardContent className="py-3 flex-row items-center justify-between gap-3">
+              <View className="flex-1">
+                <Text className="text-xs font-bold text-foreground">
+                  Treino em andamento
+                </Text>
+                <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+                  {activeTreino.rotina_nome ?? "Treino Livre"} · Finalize antes de iniciar outro
+                </Text>
+              </View>
+              <Button
+                size="sm"
+                onPress={() =>
+                  navigation.navigate("TreinoDetalhe", {
+                    treinoId: activeTreino.id,
+                    rotinaNome: activeTreino.rotina_nome ?? "Treino Livre",
+                  })
+                }
+              >
+                <Play size={13} color="#ffffff" />
+                <Text className="text-xs font-semibold text-primary-foreground">
+                  Continuar
+                </Text>
+              </Button>
+            </CardContent>
+          </Card>
+        </View>
+      )}
 
       {error && (
         <View className="mx-4 my-1 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2">
@@ -326,7 +403,7 @@ export function TreinosScreen() {
               >
                 <Eye size={14} color="#0f172a" />
                 <Text className="text-xs font-semibold text-foreground">
-                  Abrir & Registrar
+                  {item.concluido ? "Visualizar" : "Continuar Treino"}
                 </Text>
               </Button>
               <Button
