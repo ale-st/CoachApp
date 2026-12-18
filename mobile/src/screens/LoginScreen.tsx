@@ -111,9 +111,19 @@ export function LoginScreen() {
                     setTab("login");
                     setError(null);
                   }}
-                  className={`flex-1 items-center py-2 rounded-md ${
-                    tab === "login" ? "bg-card shadow-sm" : ""
-                  }`}
+                  className="flex-1 items-center py-2 rounded-md"
+                  style={
+                    tab === "login"
+                      ? {
+                          backgroundColor: "#ffffff",
+                          elevation: 1,
+                          shadowColor: "#0f172a",
+                          shadowOffset: { width: 0, height: 1 },
+                          shadowOpacity: 0.08,
+                          shadowRadius: 2,
+                        }
+                      : undefined
+                  }
                 >
                   <Text
                     className={`text-sm font-semibold ${
@@ -130,9 +140,19 @@ export function LoginScreen() {
                     setTab("register");
                     setError(null);
                   }}
-                  className={`flex-1 items-center py-2 rounded-md ${
-                    tab === "register" ? "bg-card shadow-sm" : ""
-                  }`}
+                  className="flex-1 items-center py-2 rounded-md"
+                  style={
+                    tab === "register"
+                      ? {
+                          backgroundColor: "#ffffff",
+                          elevation: 1,
+                          shadowColor: "#0f172a",
+                          shadowOffset: { width: 0, height: 1 },
+                          shadowOpacity: 0.08,
+                          shadowRadius: 2,
+                        }
+                      : undefined
+                  }
                 >
                   <Text
                     className={`text-sm font-semibold ${
