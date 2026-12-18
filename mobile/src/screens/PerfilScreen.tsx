@@ -77,14 +77,24 @@ export function PerfilScreen() {
       mediaTypes: ["images"],
       allowsEditing: true,
       aspect: [1, 1],
-      quality: 0.85,
+      quality: 0.6,
     });
 
     if (!result.canceled && result.assets[0]) {
       const asset = result.assets[0];
+      const normalizedUri =
+        Platform.OS === "android" &&
+        !asset.uri.startsWith("file://") &&
+        !asset.uri.startsWith("content://")
+          ? `file://${asset.uri}`
+          : asset.uri;
+      const cleanName = (asset.fileName ?? `perfil-${Date.now()}.jpg`).replace(
+        /\s+/g,
+        "_"
+      );
       setFotoFile({
-        uri: asset.uri,
-        name: asset.fileName ?? `perfil-${Date.now()}.jpg`,
+        uri: normalizedUri,
+        name: cleanName,
         mimeType: asset.mimeType ?? "image/jpeg",
       });
       setRemovePhoto(false);
