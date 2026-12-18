@@ -3,8 +3,12 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 const ACTIVE_NOTIF_IDS_KEY = "coachapp_active_workout_notifs";
+const ACTIVE_NOTIF_TREINO_KEY = "coachapp_active_workout_treino_id";
 const REST_NOTIF_ID_KEY = "coachapp_rest_timer_notif";
 const CHANNEL_ID = "coachapp-treino";
+
+let activeNotifiedTreinoId: string | null = null;
+let inFlightNotifTreinoId: string | null = null;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -46,11 +50,23 @@ export async function showActiveWorkoutNotification(
   treinoId: string,
   rotinaNome?: string | null
 ): Promise<void> {
+  if (activeNotifiedTreinoId === treinoId || inFlightNotifTreinoId === treinoId) {
+    return;
+  }
+  inFlightNotifTreinoId = treinoId;
+
   try {
+    const storedTreinoId = await AsyncStorage.getItem(ACTIVE_NOTIF_TREINO_KEY);
+    if (storedTreinoId === treinoId) {
+      activeNotifiedTreinoId = treinoId;
+      return;
+    }
+
     const granted = await requestNotificationPermissions();
     if (!granted) return;
 
     await cancelActiveWorkoutNotification();
+    inFlightNotifTreinoId = treinoId;
 
     const title = "Treino em andamento";
     const label = rotinaNome || "Treino Livre";
@@ -60,7 +76,7 @@ export async function showActiveWorkoutNotification(
         title,
         body: `${label} ativo no CoachApp. Não esqueça de registrar suas séries!`,
         sticky: Platform.OS === "android",
-        data: { treinoId },
+        data: { treinoId, kind: "active-workout" },
       },
       trigger: null,
     });
@@ -69,7 +85,7 @@ export async function showActiveWorkoutNotification(
       content: {
         title: "Seu treino ainda está aberto",
         body: `${label} está em andamento há 45 minutos. Toque para concluir quando terminar.`,
-        data: { treinoId },
+        data: { treinoId, kind: "active-workout" },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
@@ -83,13 +99,22 @@ export async function showActiveWorkoutNotification(
       ACTIVE_NOTIF_IDS_KEY,
       JSON.stringify([immediateId, reminderId])
     );
+    await AsyncStorage.setItem(ACTIVE_NOTIF_TREINO_KEY, treinoId);
+    activeNotifiedTreinoId = treinoId;
   } catch {
     // Silencioso em dispositivos/simuladores sem suporte
+  } finally {
+    if (inFlightNotifTreinoId === treinoId) {
+      inFlightNotifTreinoId = null;
+    }
   }
 }
 
 export async function cancelActiveWorkoutNotification(): Promise<void> {
+  activeNotifiedTreinoId = null;
+  inFlightNotifTreinoId = null;
   try {
+    await AsyncStorage.removeItem(ACTIVE_NOTIF_TREINO_KEY);
     const raw = await AsyncStorage.getItem(ACTIVE_NOTIF_IDS_KEY);
     if (raw) {
       const ids = JSON.parse(raw) as string[];
@@ -100,6 +125,19 @@ export async function cancelActiveWorkoutNotification(): Promise<void> {
         await Notifications.dismissNotificationAsync(id).catch(() => undefined);
       }
       await AsyncStorage.removeItem(ACTIVE_NOTIF_IDS_KEY);
+    }
+
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    for (const notif of scheduled) {
+      const data = notif.content?.data as Record<string, unknown> | undefined;
+      if (
+        data?.kind === "active-workout" ||
+        notif.content?.title === "Seu treino ainda está aberto"
+      ) {
+        await Notifications.cancelScheduledNotificationAsync(
+          notif.identifier
+        ).catch(() => undefined);
+      }
     }
   } catch {
     // Ignore

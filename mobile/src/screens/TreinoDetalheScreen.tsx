@@ -312,9 +312,7 @@ export function TreinoDetalheScreen() {
     createSerieOptimistic,
     deleteSerieOptimistic,
     flushAll,
-  } = useWorkoutAutoSync(treinoId, user?.id, () => {
-    void refreshPendingCount();
-  });
+  } = useWorkoutAutoSync(treinoId, user?.id, refreshPendingCount);
 
   const [treino, setTreino] = useState<TreinoDetalhe | null>(null);
   const [resumo, setResumo] = useState<TreinoResumo | null>(null);
@@ -338,6 +336,7 @@ export function TreinoDetalheScreen() {
   const restDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
+  const notifiedTreinoIdRef = useRef<string | null>(null);
 
   const [addExOpen, setAddExOpen] = useState(false);
   const [newExId, setNewExId] = useState("");
@@ -380,7 +379,8 @@ export function TreinoDetalheScreen() {
         setExercicios(cachedExs);
         setNewExId(cachedExs[0]?.id ?? "");
         await loadRestPreferences(offTreino.execucoes);
-        if (!offTreino.concluido) {
+        if (!offTreino.concluido && notifiedTreinoIdRef.current !== offTreino.id) {
+          notifiedTreinoIdRef.current = offTreino.id;
           await showActiveWorkoutNotification(
             offTreino.id,
             offTreino.rotina_nome ?? "Treino Livre"
@@ -406,7 +406,8 @@ export function TreinoDetalheScreen() {
       await loadRestPreferences(merged.execucoes);
       navigation.setOptions({ title: merged.rotina_nome ?? "Treino Livre" });
 
-      if (!merged.concluido) {
+      if (!merged.concluido && notifiedTreinoIdRef.current !== merged.id) {
+        notifiedTreinoIdRef.current = merged.id;
         await showActiveWorkoutNotification(
           merged.id,
           merged.rotina_nome ?? "Treino Livre"
@@ -573,6 +574,7 @@ export function TreinoDetalheScreen() {
     const nowIso = new Date().toISOString();
 
     try {
+      notifiedTreinoIdRef.current = null;
       await cancelActiveWorkoutNotification();
       await cancelRestTimerNotification();
       setRestTimer(null);

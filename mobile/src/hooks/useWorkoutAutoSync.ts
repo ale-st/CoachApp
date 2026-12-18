@@ -38,6 +38,8 @@ export function useWorkoutAutoSync(
   const tempIdMapRef = useRef<Record<string, string>>({});
   const deletedTempIdsRef = useRef<Set<string>>(new Set());
   const inFlightCountRef = useRef(0);
+  const onSyncCompletedRef = useRef(onSyncCompleted);
+  onSyncCompletedRef.current = onSyncCompleted;
 
   const isOfflineWorkout = Boolean(treinoId && isOfflineTreinoId(treinoId));
 
@@ -131,7 +133,7 @@ export function useWorkoutAutoSync(
             void syncSingleSerie(serieId);
           }, 400);
         }
-        onSyncCompleted?.();
+        onSyncCompletedRef.current?.();
         return true;
       } catch (err) {
         if (isNetworkError(err)) {
@@ -156,7 +158,7 @@ export function useWorkoutAutoSync(
         }
       }
     },
-    [treinoId, resolveSerieId, recomputeStatus, onSyncCompleted]
+    [treinoId, resolveSerieId, recomputeStatus]
   );
 
   const syncExecucaoNotas = useCallback(
@@ -185,7 +187,7 @@ export function useWorkoutAutoSync(
           delete latestDraft.execucaoNotas[execucaoId];
           await writeWorkoutDraft(treinoId, latestDraft);
         }
-        onSyncCompleted?.();
+        onSyncCompletedRef.current?.();
         return true;
       } catch (err) {
         if (isNetworkError(err)) {
@@ -203,7 +205,7 @@ export function useWorkoutAutoSync(
         await recomputeStatus();
       }
     },
-    [treinoId, recomputeStatus, onSyncCompleted]
+    [treinoId, recomputeStatus]
   );
 
   const syncAnotacoes = useCallback(async (): Promise<boolean> => {
@@ -261,7 +263,7 @@ export function useWorkoutAutoSync(
       inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
       await recomputeStatus();
     }
-  }, [treinoId, recomputeStatus, onSyncCompleted]);
+  }, [treinoId, recomputeStatus]);
 
   const queueSerieUpdate = useCallback(
     async (
