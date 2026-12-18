@@ -268,13 +268,13 @@ export function RotinasScreen() {
       <View className="px-4 pt-4 pb-2 flex-row items-center justify-between gap-2">
         <View className="flex-1">
           <Text className="text-2xl font-bold text-foreground">Rotinas</Text>
-          <Text className="text-xs text-muted-foreground">
+          <Text className="text-sm text-muted-foreground">
             Disponíveis offline para iniciar seus treinos
           </Text>
         </View>
         <Button size="sm" onPress={openCreate} disabled={!isOnline}>
-          <Plus size={14} color="#ffffff" />
-          <Text className="text-xs font-semibold text-primary-foreground">
+          <Plus size={16} color="#ffffff" />
+          <Text className="text-sm font-semibold text-primary-foreground">
             Nova
           </Text>
         </Button>
@@ -369,15 +369,15 @@ export function RotinasScreen() {
                 item.itens.slice(0, 4).map((it) => (
                   <View
                     key={it.id}
-                    className="flex-row items-center justify-between py-1 border-b border-border"
+                    className="flex-row items-center justify-between py-1.5 border-b border-border"
                   >
                     <Text
-                      className="text-xs font-medium text-foreground flex-1 pr-2"
+                      className="text-sm font-medium text-foreground flex-1 pr-2"
                       numberOfLines={1}
                     >
                       {it.ordem}. {it.exercicio_nome}
                     </Text>
-                    <Text className="text-xs text-muted-foreground">
+                    <Text className="text-sm text-muted-foreground">
                       {it.series_objetivo}×{it.repeticoes_objetivo}
                       {it.carga_objetivo ? ` · ${it.carga_objetivo}kg` : ""}
                     </Text>
@@ -394,8 +394,8 @@ export function RotinasScreen() {
                 loading={startingId === item.id}
                 onPress={() => void handleStartTreino(item)}
               >
-                <Play size={14} color="#ffffff" />
-                <Text className="text-xs font-semibold text-primary-foreground">
+                <Play size={16} color="#ffffff" />
+                <Text className="text-sm font-semibold text-primary-foreground">
                   Treinar
                 </Text>
               </Button>
@@ -409,8 +409,8 @@ export function RotinasScreen() {
                   })
                 }
               >
-                <Eye size={14} color="#0f172a" />
-                <Text className="text-xs font-semibold text-foreground">
+                <Eye size={16} color="#0f172a" />
+                <Text className="text-sm font-semibold text-foreground">
                   Modelo
                 </Text>
               </Button>

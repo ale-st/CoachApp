@@ -12,7 +12,7 @@ export function Input({
     <TextInput
       placeholderTextColor={placeholderTextColor}
       className={cn(
-        "h-10 w-full rounded-lg border border-input bg-card px-3 py-0 text-sm text-foreground",
+        "h-12 w-full rounded-lg border border-input bg-card px-3.5 py-0 text-base text-foreground",
         className
       )}
       style={[

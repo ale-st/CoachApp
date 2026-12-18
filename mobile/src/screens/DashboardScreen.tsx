@@ -214,7 +214,7 @@ export function DashboardScreen() {
             <Text className="text-2xl font-bold text-foreground">
               Dashboard
             </Text>
-            <Text className="text-xs text-muted-foreground mt-0.5">
+            <Text className="text-sm text-muted-foreground mt-0.5">
               Olá, {user?.nome} · Performance e evolução
             </Text>
           </View>
@@ -224,8 +224,8 @@ export function DashboardScreen() {
             onPress={() => void handleStartFreeWorkout()}
             loading={starting}
           >
-            <Play size={14} color="#ffffff" />
-            <Text className="text-xs font-semibold text-primary-foreground">
+            <Play size={16} color="#ffffff" />
+            <Text className="text-sm font-semibold text-primary-foreground">
               Treino Livre
             </Text>
           </Button>

@@ -2,13 +2,14 @@ import * as React from "react";
 import { Text, View, type TextProps, type ViewProps } from "react-native";
 import { cn } from "../../lib/utils";
 
-export function Card({ className, ...props }: ViewProps) {
+export function Card({ className, style, ...props }: ViewProps) {
   return (
     <View
       className={cn(
-        "rounded-xl border border-border bg-card shadow-sm",
+        "rounded-xl border border-border bg-card",
         className
       )}
+      style={[{ elevation: 1 }, style]}
       {...props}
     />
   );
@@ -21,7 +22,7 @@ export function CardHeader({ className, ...props }: ViewProps) {
 export function CardTitle({ className, ...props }: TextProps) {
   return (
     <Text
-      className={cn("text-base font-semibold text-card-foreground", className)}
+      className={cn("text-lg font-semibold text-card-foreground", className)}
       {...props}
     />
   );
@@ -30,7 +31,7 @@ export function CardTitle({ className, ...props }: TextProps) {
 export function CardDescription({ className, ...props }: TextProps) {
   return (
     <Text
-      className={cn("text-xs text-muted-foreground", className)}
+      className={cn("text-sm text-muted-foreground", className)}
       {...props}
     />
   );
