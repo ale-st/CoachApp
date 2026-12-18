@@ -1,33 +1,75 @@
 # CoachApp
 
-## Resumo do Projeto
+Aplicação multiplataforma (**API Backend + Frontend Web + Frontend Mobile**) para gerenciamento pessoal de exercícios, rotinas de treino e registro/progressão de sessões de treinamento físico (inspirada no Hevy), desenvolvida como Trabalho Prático de Programação B.
 
-O **CoachApp** é um aplicativo voltado para o gerenciamento pessoal de rotinas de treinamento físico. Inspirado em aplicativos de tracking (como o Hevy), o projeto foca exclusivamente na experiência de registro e progressão de treinos, eliminando funcionalidades de redes sociais para proporcionar uma interface mais limpa, direta e sem distrações (CRUD de listas de exercícios).
+## Arquitetura do Monorepo
 
-O foco central é permitir que o usuário cadastre seus exercícios, monte rotinas personalizadas e registre seu progresso (cargas, repetições e séries) de forma eficiente no dia a dia.
+```text
+CoachApp/
+├── docs/                  # Modelagem UML (uml.md) e script SQL consolidado (schema.sql)
+├── backend/               # API REST em Node.js + Express 5 + TypeScript + PostgreSQL + Swagger + S3
+├── web/                   # Frontend Web em React + Vite + TypeScript + Tailwind CSS v3 + shadcn/ui
+├── mobile/                # Frontend Mobile em Expo + React Native + NativeWind v4 + Reusables
+└── README.md
+```
 
-## Lista de Funcionalidades
+### Branches do Projeto
+- `entrega1`: Marco 1 — Modelagem conceitual UML, script SQL, autenticação JWT, CRUD de exercícios com imagem e documentação Swagger.
+- `entrega2`: Marco 2 — Backend completo + Frontend Web com login/cadastro e CRUD de exercícios integrado com upload de imagem.
+- `main`: Entrega Final — Backend completo + Frontend Web + Frontend Mobile integrados.
+- Branches de desenvolvimento por camada: `feat/backend`, `feat/frontend-web`, `feat/frontend-mobile`.
 
-### 1. Gerenciamento de Exercícios
-- Visualização de uma biblioteca padrão de exercícios (classificados por nome, equipamento).
-- Pesquisa de exercícios por nome.
-- Criação, leitura, atualização e exclusão (CRUD) de exercícios personalizados pelo usuário.
+---
 
-### 2. Gestão de Rotinas de Treino (CRUD de Listas)
-- **Criar:** Montar novas listas de exercícios/rotinas de treino (ex: "Treino A - Peito e Tríceps", "Treino B - Costas e Bíceps").
-- **Ler:** Visualizar os detalhes de uma rotina (ordem dos exercícios, séries, repetições e cargas alvo).
-- **Atualizar:** Editar rotinas existentes (adicionar/remover exercícios, alterar a ordem, ajustar metas de repetição).
-- **Deletar:** Excluir rotinas de treino que não são mais utilizadas.
+## Principais Funcionalidades e Requisitos Atendidos
 
-### 3. Registro e Execução do Treino (Tracking)
-- Iniciar um treino com base em uma rotina pré-criada ou iniciar um "Treino Livre".
-- Preenchimento rápido de séries (registrar o peso utilizado e o número de repetições realizadas em cada série).
-- Adição de notas textuais para um exercício específico ou para o treino como um todo.
-- Finalizar o treino e salvá-lo no histórico do usuário.
+- **Modelagem e Banco Relacional (`docs/uml.md`, `docs/schema.sql`, `backend/migrations/`)**: 9 tabelas no PostgreSQL (Neon DB) com chaves estrangeiras em cascata e seed inicial (`backend/seed.sql`).
+- **API Web em Arquitetura em Camadas (`Route -> Controller -> Service -> Repository`)**:
+  - Autenticação JWT (`POST /api/auth/register`, `POST /api/auth/login`, `GET/PUT /api/auth/me`) com controle de perfil administrativo (`admin`) e fotos de perfil no **Amazon S3 privado** (via Presigned URLs).
+  - **6 CRUDs completos**: `usuarios` (admin), `exercicios` (escrita restrita a admin + busca ao vivo na biblioteca open-source `free-exercise-db`), `rotinas`, `modelos`, `treinos` e `execucoes` + `series`.
+  - **Dados não estruturados**: armazenamento de imagens (`BYTEA` + MIME) em `exercicios` e fotos de perfil no S3.
+  - **Processamento/Cálculo no Backend**: resumo por treino (`GET /api/treinos/:id/resumo`) e estatísticas históricas (`GET /api/treinos/estatisticas`) com volume total, duração média, divisão percentual por grupo muscular e estimativa de **1RM pela Fórmula de Epley**.
+  - **Documentação Swagger**: disponível em `GET /api-docs` e `GET /api-docs.json`.
+- **Frontend Web (`web/`)**:
+  - Tailwind CSS v3 + componentes estilo `shadcn/ui`.
+  - Menu condicional (`Dashboard`, `Exercícios`, `Rotinas`, `Treinos`, `Perfil` para usuários; `Exercícios` e `Usuários` para administradores).
+  - Execução de treino estilo **Hevy**: salvamento automático local + sincronização em background, check de série concluída (`✓`), tipos de série (`Normal`, `W`, `D`, `F`), coluna `Anterior`, cronômetro ao vivo e timer de descanso automático.
+- **Frontend Mobile (`mobile/`)**:
+  - Expo + NativeWind v4 + componentes React Native Reusables.
+  - Navegação com React Navigation (`native-stack` + `bottom-tabs` e `route.params`), áreas seguras (`SafeAreaProvider`/`SafeAreaView`) e listas virtualizadas (`FlatList`).
+  - **Suporte Offline-First (`AsyncStorage` + `NetInfo`)**: rotinas, exercícios e treinos ficam em cache local; é possível iniciar e executar treinos offline (livre ou de rotina) e o upload é feito automaticamente quando a conexão retorna.
+  - **Notificações locais (`expo-notifications`)**: aviso de treino em andamento e notificação ao concluir o timer de descanso.
 
-### 4. Histórico e Acompanhamento de Progresso
-- Visualização do histórico completo de treinos realizados organizados por data (calendário ou lista).
+---
 
-### 5. Autenticação e Sincronização
-- Cadastro e login de usuários.
-- Sincronização automática dos dados (rotinas e histórico) na nuvem, permitindo acesso simultâneo através dos frontends Mobile e Web.
+## Como Executar Localmente
+
+### 1. Backend
+```powershell
+cd backend
+npm install
+# Configure backend/.env (DATABASE_URL, PORT, JWT_SECRET e opcionalmente AWS_REGION/AWS_S3_BUCKET)
+npm run migrate
+npm run dev
+```
+Swagger UI: `http://localhost:3000/api-docs`
+
+### 2. Frontend Web
+```powershell
+cd web
+npm install
+npm run dev
+```
+Acesse: `http://localhost:5173`
+
+### 3. Frontend Mobile (Expo)
+```powershell
+cd mobile
+npm install
+# Opcional: crie mobile/.env a partir de mobile/.env.example apontando EXPO_PUBLIC_API_URL
+npx expo start
+```
+
+### Contas de Demonstração (`backend/seed.sql`)
+- **Usuário comum**: `anasilva@coachapp.com` / `aninha123`
+- **Administrador**: `admin@coachapp.com` / `admin`
